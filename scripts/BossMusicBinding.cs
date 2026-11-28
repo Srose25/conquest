@@ -11,16 +11,37 @@ using Godot;
 public partial class BossMusicBinding : Node
 {
 	[Export] public DynamicMusicBossTheme? BossTheme { get; set; }
+	[Export] public bool StartImmediatelyAfterFade { get; set; }
+	[Export] public bool EndImmediately { get; set; }
+	[Export(PropertyHint.Range, "0,10,0.01")] public float ImmediateFadeOutSeconds { get; set; } = 0.25f;
+	[Export(PropertyHint.Range, "0,20,0.01")] public float ReturnCrossfadeSeconds { get; set; } = 5.0f;
+	// Silence held after normal music has completely faded and before this boss
+	// score begins. It is intentionally separate from ImmediateFadeOutSeconds.
+	[Export(PropertyHint.Range, "0,20,0.01")] public float ImmediateStartDelaySeconds { get; set; }
 
-	public void BeginBossMusic()
+	public void BeginBossMusic(float startDelayOverrideSeconds = -1.0f)
 	{
 		if (BossTheme?.Track == null)
 			return;
-		(GetTree().GetFirstNodeInGroup("dynamic_music") as DynamicMusicController)?.RequestBossTheme(BossTheme);
+		DynamicMusicController? music = GetTree().GetFirstNodeInGroup("dynamic_music") as DynamicMusicController;
+		if (StartImmediatelyAfterFade)
+			music?.RequestBossThemeImmediately(
+				BossTheme,
+				ImmediateFadeOutSeconds,
+				startDelayOverrideSeconds >= 0.0f ? startDelayOverrideSeconds : ImmediateStartDelaySeconds);
+		else
+			music?.RequestBossTheme(BossTheme);
 	}
 
 	public void EndBossMusic()
 	{
-		(GetTree().GetFirstNodeInGroup("dynamic_music") as DynamicMusicController)?.EndBossTheme();
+		DynamicMusicController? music = GetTree().GetFirstNodeInGroup("dynamic_music") as DynamicMusicController;
+		if (EndImmediately)
+			// "Immediate" means the return begins as soon as this boss is gone;
+			// it does not mean abruptly cutting the boss score. The outgoing boss
+			// and incoming exploration tracks stay audible throughout this fade.
+			music?.EndBossThemeWithCrossfade(ReturnCrossfadeSeconds);
+		else
+			music?.EndBossTheme();
 	}
 }

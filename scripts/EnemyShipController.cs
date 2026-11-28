@@ -1813,11 +1813,19 @@ public partial class EnemyShipController : CharacterBody2D, IDamageable
 
 	public void TakeDamage(float amount, Node? source = null)
 	{
+		TakeDamage(amount, source, damageShield: false);
+	}
+
+	/// <summary>Applies non-player damage while explicitly selecting whether it
+	/// interacts with shields. Ramming remains a direct hull hit; Watcher attacks
+	/// deliberately use the shielded path.</summary>
+	public void TakeDamage(float amount, Node? source, bool damageShield)
+	{
 		if (_destroyed || amount <= 0.0f)
 			return;
 		_secondsSinceShieldHit = 0.0f;
 		float remainingDamage = amount;
-		if (source is BulletController && _shield > 0.0f)
+		if ((source is BulletController || damageShield) && _shield > 0.0f)
 		{
 			float shieldDamage = Mathf.Min(_shield, remainingDamage);
 			_shield -= shieldDamage;
@@ -1834,7 +1842,7 @@ public partial class EnemyShipController : CharacterBody2D, IDamageable
 			SignalNearbyAllies();
 			RegisterPlayerHit();
 		}
-		else if (source is PlayerController)
+		else if (source is PlayerController || damageShield)
 		{
 			FlashHit(Colors.White);
 		}

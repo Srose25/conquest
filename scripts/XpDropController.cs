@@ -34,9 +34,17 @@ public partial class XpDropController : Area2D, IMagnetizableDrop
 
 	/// <summary>
 	/// Spawns an XP award. Ordinary enemies deliberately split large rewards into
-	/// 9/5/2/1 pellets; the 15-value pellet is reserved for future boss rewards.
+	/// 9/5/2/1 pellets; bosses use the XP_Pellet_15 sprite as a 15-to-50 XP
+	/// denomination so large rewards do not flood the arena with pickups.
 	/// </summary>
-	public static void Spawn(Node source, Vector2 position, int amount, bool allowLargePellet = false)
+	public static void Spawn(
+		Node source,
+		Vector2 position,
+		int amount,
+		bool allowLargePellet = false,
+		float largePelletChance = 0.30f,
+		Vector2? burstContainmentCenter = null,
+		float burstContainmentRadius = 0.0f)
 	{
 		if (amount <= 0)
 			return;
@@ -50,19 +58,37 @@ public partial class XpDropController : Area2D, IMagnetizableDrop
 		random.Randomize();
 		float hitboxRadius = GetSourceHitboxRadius(source);
 		int remaining = amount;
-		int[] denominations = allowLargePellet
-			? new[] { 15, 9, 5, 2, 1 }
-			: new[] { 9, 5, 2, 1 };
+		int[] denominations = new[] { 9, 5, 2, 1 };
 		while (remaining > 0)
 		{
-			int denomination = ChooseDenomination(remaining, denominations, random);
+			int denomination = ChooseDenomination(
+				remaining,
+				denominations,
+				random,
+				allowLargePellet,
+				largePelletChance);
 			remaining -= denomination;
 			XpDropController drop = scene.Instantiate<XpDropController>();
 			drop.Amount = denomination;
 			Vector2 direction = Vector2.FromAngle(random.RandfRange(0.0f, Mathf.Tau));
-			float initialDistance = Mathf.Sqrt(random.Randf()) * hitboxRadius * 0.45f;
+			float maxTravel = hitboxRadius * 1.20f;
+			if (burstContainmentCenter.HasValue && burstContainmentRadius > 0.0f)
+			{
+				// Boss XP is allowed to burst all the way to the edge of the player's
+				// dedicated XP field, but never past it. Account for the direction of
+				// every pellet because the Watcher need not die at the field's center.
+				maxTravel = GetContainedBurstDistance(
+					position,
+					direction,
+					burstContainmentCenter.Value,
+					burstContainmentRadius);
+			}
+			float finalDistance = Mathf.Sqrt(random.Randf()) * Mathf.Max(0.0f, maxTravel);
+			float initialDistance = Mathf.Min(
+				Mathf.Sqrt(random.Randf()) * hitboxRadius * 0.45f,
+				finalDistance);
 			Vector2 dropPosition = position + direction * initialDistance;
-			drop.InitializeBurst(direction, random.RandfRange(0.55f, 1.20f) * hitboxRadius);
+			drop.InitializeBurst(direction, Mathf.Max(0.0f, finalDistance - initialDistance));
 			if (parent is Node2D parent2D)
 				drop.Position = parent2D.ToLocal(dropPosition);
 			else
@@ -71,9 +97,33 @@ public partial class XpDropController : Area2D, IMagnetizableDrop
 		}
 	}
 
-	private static int ChooseDenomination(int remaining, int[] denominations, RandomNumberGenerator random)
+	private static float GetContainedBurstDistance(Vector2 origin, Vector2 direction, Vector2 center, float radius)
 	{
-		// Randomizing among valid smaller values makes a 15-point award feel like a
+		// Keep the complete pellet sprite inside the field rather than only its
+		// center, preventing a visual edge case where a last pellet cannot enter
+		// the XP magnet's collision circle.
+		float safeRadius = Mathf.Max(0.0f, radius - 10.0f);
+		Vector2 offset = origin - center;
+		if (safeRadius <= 0.0f || offset.LengthSquared() > safeRadius * safeRadius)
+			return 0.0f;
+		float projection = offset.Dot(direction);
+		float discriminant = projection * projection + safeRadius * safeRadius - offset.LengthSquared();
+		return Mathf.Max(0.0f, -projection + Mathf.Sqrt(Mathf.Max(0.0f, discriminant)));
+	}
+
+	private static int ChooseDenomination(
+		int remaining,
+		int[] denominations,
+		RandomNumberGenerator random,
+		bool allowLargePellet,
+		float largePelletChance)
+	{
+		if (allowLargePellet
+			&& remaining >= 15
+			&& random.Randf() < Mathf.Clamp(largePelletChance, 0.0f, 1.0f))
+			return random.RandiRange(15, Mathf.Min(50, remaining));
+
+		// Randomizing among valid smaller values makes an ordinary award feel like a
 		// compact burst of pickups: for example 5+5+5 or 9+5+1, not a fixed recipe.
 		Godot.Collections.Array<int> valid = new();
 		foreach (int denomination in denominations)

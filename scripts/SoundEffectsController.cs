@@ -23,6 +23,10 @@ public partial class SoundEffectsController : Node
 		ShieldRecharge,
 		ShieldAlarm,
 		HealthAlarm,
+		SummonAsteroid,
+		ThrowAsteroid,
+		LockOn,
+		GodBeam,
 	}
 
 	private static readonly IReadOnlyDictionary<Effect, string> SoundPaths = new Dictionary<Effect, string>
@@ -38,6 +42,10 @@ public partial class SoundEffectsController : Node
 		[Effect.ShieldRecharge] = "res://SFX/ShieldRecharge.wav",
 		[Effect.ShieldAlarm] = "res://SFX/ShieldAlarm.wav",
 		[Effect.HealthAlarm] = "res://SFX/HealthAlarm.wav",
+		[Effect.SummonAsteroid] = "res://SFX/SummonAsteroid.wav",
+		[Effect.ThrowAsteroid] = "res://SFX/ThrowAsteroid.wav",
+		[Effect.LockOn] = "res://SFX/LockOn.wav",
+		[Effect.GodBeam] = "res://SFX/GodBeam.wav",
 	};
 
 	private readonly Dictionary<Effect, AudioStream> _sounds = new();
@@ -77,10 +85,33 @@ public partial class SoundEffectsController : Node
 			StopShieldAlarmVoice();
 	}
 
-	public static void PlayOneShot(Node source, Effect effect, float pitchCents = 0.0f, float gainDb = 0.0f)
+	public static AudioStreamPlayer? PlayOneShot(Node source, Effect effect, float pitchCents = 0.0f, float gainDb = 0.0f)
 	{
 		SoundEffectsController? controller = source.GetTree().Root.GetNodeOrNull<SoundEffectsController>("SoundEffects");
-		controller?.Play(effect, pitchCents, gainDb);
+		return controller?.Play(effect, pitchCents, gainDb);
+	}
+
+	/// <summary>Fades an individual one-shot without affecting overlapping SFX.</summary>
+	public static void FadeOutVoice(AudioStreamPlayer? voice, float seconds)
+	{
+		if (!IsInstanceValid(voice))
+			return;
+		float duration = Mathf.Max(0.0f, seconds);
+		if (duration <= 0.0f)
+		{
+			voice!.Stop();
+			voice.QueueFree();
+			return;
+		}
+		Tween fade = voice!.CreateTween().SetTrans(Tween.TransitionType.Linear);
+		fade.TweenProperty(voice, "volume_db", -80.0f, duration).SetTrans(Tween.TransitionType.Linear);
+		fade.Finished += () =>
+		{
+			if (!IsInstanceValid(voice))
+				return;
+			voice.Stop();
+			voice.QueueFree();
+		};
 	}
 
 	public static void PlayOneShotWithRandomPitch(Node source, Effect effect, float minimumCents, float maximumCents)
@@ -91,6 +122,15 @@ public partial class SoundEffectsController : Node
 		float minimum = Mathf.Min(minimumCents, maximumCents);
 		float maximum = Mathf.Max(minimumCents, maximumCents);
 		controller.Play(effect, controller._random.RandfRange(minimum, maximum));
+	}
+
+	/// <summary>Returns an authored one-shot duration for timing visual attacks to
+	/// their SFX, with a safe fallback while an asset is being reimported.</summary>
+	public static float GetDuration(Node source, Effect effect, float fallbackSeconds = 1.0f)
+	{
+		SoundEffectsController? controller = source.GetTree().Root.GetNodeOrNull<SoundEffectsController>("SoundEffects");
+		float duration = (float)(controller?.GetSound(effect)?.GetLength() ?? 0.0);
+		return duration > 0.001f ? duration : Mathf.Max(0.01f, fallbackSeconds);
 	}
 
 	/// <summary>
@@ -122,11 +162,11 @@ public partial class SoundEffectsController : Node
 		controller?.FadeShieldAlarmOut();
 	}
 
-	public void Play(Effect effect, float pitchCents = 0.0f, float gainDb = 0.0f)
+	public AudioStreamPlayer? Play(Effect effect, float pitchCents = 0.0f, float gainDb = 0.0f)
 	{
 		AudioStream? stream = GetSound(effect);
 		if (stream == null)
-			return;
+			return null;
 
 		AudioStreamPlayer voice = new()
 		{
@@ -138,6 +178,7 @@ public partial class SoundEffectsController : Node
 		GetTree().Root.AddChild(voice);
 		voice.Finished += voice.QueueFree;
 		voice.Play();
+		return voice;
 	}
 
 	private void PlayShieldRecharge()

@@ -1,0 +1,56 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/WatcherBossController.cs" id="1_watcher"]
+[ext_resource type="Texture2D" path="res://Sprites/Watcher.png" id="2_watcher"]
+[ext_resource type="Shader" path="res://shaders/HitFlash.gdshader" id="3_hit_flash"]
+[ext_resource type="Script" path="res://scripts/BossMusicBinding.cs" id="4_boss_music"]
+[ext_resource type="Script" path="res://scripts/DynamicMusicBossTheme.cs" id="5_boss_theme"]
+[ext_resource type="AudioStream" path="res://OST/Watcher.ogg" id="6_watcher_ost"]
+[ext_resource type="PackedScene" path="res://scenes/actors/BossThrownAsteroid.tscn" id="7_thrown_asteroid"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_watcher"]
+radius = 48.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_watcher_hit_flash"]
+resource_local_to_scene = true
+shader = ExtResource("3_hit_flash")
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_watcher_beam_additive"]
+blend_mode = 1
+
+[sub_resource type="Resource" id="DynamicMusicBossTheme_watcher"]
+script = ExtResource("5_boss_theme")
+BossLabel = "The Watcher"
+Track = ExtResource("6_watcher_ost")
+TempoBpm = 165.0
+
+[node name="Watcher" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 7
+material = SubResource("CanvasItemMaterial_watcher_beam_additive")
+script = ExtResource("1_watcher")
+BaseHealth = 200.0
+MinimumPlayerGunHits = 40
+AttackStartDelaySeconds = 2.0
+XpReward = 600
+ThrownAsteroidScene = ExtResource("7_thrown_asteroid")
+TargetedMeteorAttackChance = 0.5
+RadialMeteorAttackChance = 0.25
+LockOnTelegraphSeconds = 1.5
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_watcher_hit_flash")
+texture_filter = 1
+texture = ExtResource("2_watcher")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_watcher")
+
+[node name="BossMusic" type="Node" parent="."]
+script = ExtResource("4_boss_music")
+BossTheme = SubResource("DynamicMusicBossTheme_watcher")
+StartImmediatelyAfterFade = true
+EndImmediately = true
+ImmediateFadeOutSeconds = 0.25
+ReturnCrossfadeSeconds = 5.0
+ImmediateStartDelaySeconds = 2.0

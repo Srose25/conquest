@@ -97,6 +97,9 @@ public partial class DeveloperModeController : Node
 			case Key.F5:
 				SimulateXpCollectionToNextLevel(player);
 				break;
+			case Key.F7:
+				(GetTree().GetFirstNodeInGroup("map_generator") as MapGen)?.DebugRerollOffscreenChunksForWatcher();
+				break;
 			default:
 				return;
 		}

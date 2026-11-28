@@ -96,6 +96,16 @@ public partial class DynamicMusicController : Node
 	private float _combatReleaseCushionRemaining;
 	private bool _bossThemeActive;
 	private bool _holdSilenceForDeath;
+	private AudioStream? _immediateBossTrack;
+	private float _immediateBossTempoBpm;
+	private float _immediateBossFadeElapsed;
+	private float _immediateBossFadeDuration;
+	private float _immediateBossDelayRemaining;
+	private bool _immediateBossFadeComplete;
+	private float _immediateBossStartGainA;
+	private float _immediateBossStartGainB;
+	private AudioStreamPlayer? _bossExitPlayer;
+	private Tween? _bossExitTween;
 
 	public MusicState CurrentState => _currentState;
 	public bool IsBossThemeActive => _bossThemeActive || _pendingBossTrack != null;
@@ -206,6 +216,11 @@ public partial class DynamicMusicController : Node
 	{
 		_transportSeconds += delta;
 		UpdateCrossfade((float)delta);
+		if (_immediateBossTrack != null)
+		{
+			UpdateImmediateBossFade((float)delta);
+			return;
+		}
 		if (_holdSilenceForDeath)
 			return;
 		if (_pendingBossTrack != null && _transportSeconds >= _pendingCueTime)
@@ -270,6 +285,39 @@ public partial class DynamicMusicController : Node
 	}
 
 	/// <summary>
+	/// Stops the active normal arrangement over a short explicit fade, then
+	/// begins the boss track at 0:00. This is separate from ordinary bar-aligned
+	/// combat handoffs because an encounter can require an immediate takeover.
+	/// </summary>
+	public void RequestBossThemeImmediately(DynamicMusicBossTheme bossTheme, float fadeOutSeconds = 0.25f, float startDelaySeconds = 0.0f)
+	{
+		if (bossTheme.Track == null || (_bossThemeActive && _activePlayer.Stream == bossTheme.Track))
+			return;
+
+		_pendingBossTrack = null;
+		_pendingPair = null;
+		_pendingState = null;
+		_isLayerMixing = false;
+		_fadingOut = null;
+		_fadingIn = null;
+		_immediateBossTrack = bossTheme.Track;
+		_immediateBossTempoBpm = NormalizeTempo(bossTheme.TempoBpm);
+		_immediateBossFadeDuration = Mathf.Max(0.0f, fadeOutSeconds);
+		// Fade the normal arrangement out immediately, then hold silence for the
+		// requested delay before the first boss-music sample. The delay is not
+		// folded into the fade: boss encounters need an intentional quiet beat.
+		_immediateBossDelayRemaining = Mathf.Max(0.0f, startDelaySeconds);
+		_immediateBossFadeElapsed = 0.0f;
+		_immediateBossFadeComplete = false;
+		_immediateBossStartGainA = GetLinearGain(_playerA);
+		_immediateBossStartGainB = GetLinearGain(_playerB);
+		_bossThemeActive = true;
+
+		if (_immediateBossDelayRemaining <= 0.0f && _immediateBossFadeDuration <= 0.0f)
+			CompleteImmediateBossStart();
+	}
+
+	/// <summary>
 	/// Queues a boss theme from 0:00 at the next completed bar. Callers that do
 	/// not use a resource may pass their boss track's own BPM directly.
 	/// </summary>
@@ -292,11 +340,129 @@ public partial class DynamicMusicController : Node
 	public void EndBossTheme()
 	{
 		_pendingBossTrack = null;
+		_immediateBossTrack = null;
 		if (!_bossThemeActive)
 			return;
 		double exitCueTime = GetNextBarTime();
 		_bossThemeActive = false;
 		QueueNextPair(MusicState.OutOfCombat, exitCueTime);
+	}
+
+	/// <summary>
+	/// Immediately stops a defeated boss's track and restarts the normal
+	/// exploration layer. Used by short miniboss encounters that should not
+	/// linger on the boss score after their destruction.
+	/// </summary>
+	public void EndBossThemeImmediately()
+	{
+		_pendingBossTrack = null;
+		_immediateBossTrack = null;
+		_immediateBossDelayRemaining = 0.0f;
+		if (!_bossThemeActive)
+			return;
+
+		_bossThemeActive = false;
+		_pendingState = null;
+		_pendingPair = null;
+		_isLayerMixing = false;
+		_fadingOut = null;
+		_fadingIn = null;
+		_playerA.Stop();
+		_playerB.Stop();
+		DynamicMusicTrackPair? returnPair = _currentPair ?? ChooseNextPair();
+		if (returnPair == null)
+		{
+			_playerA.Stream = null;
+			_playerB.Stream = null;
+			return;
+		}
+
+		_currentPair = returnPair;
+		_currentState = MusicState.OutOfCombat;
+		_pairStartTransportSeconds = _transportSeconds;
+		StartPairPlayback(returnPair, MusicState.OutOfCombat, 0.0f, fadeIn: false);
+	}
+
+	/// <summary>
+	/// Begins a linear boss-to-exploration handoff immediately. A dedicated
+	/// temporary voice keeps the boss track running while both normal paired
+	/// tracks start together at zero gain, so the standard arrangement is fully
+	/// ready as the boss fades away.
+	/// </summary>
+	public void EndBossThemeWithCrossfade(float crossfadeSeconds)
+	{
+		_pendingBossTrack = null;
+		_immediateBossTrack = null;
+		_immediateBossDelayRemaining = 0.0f;
+		if (!_bossThemeActive)
+			return;
+
+		_bossThemeActive = false;
+		_pendingState = null;
+		_pendingPair = null;
+		_isLayerMixing = false;
+		_fadingOut = null;
+		_fadingIn = null;
+		_bossExitTween?.Kill();
+		if (IsInstanceValid(_bossExitPlayer))
+		{
+			_bossExitPlayer!.Stop();
+			_bossExitPlayer.QueueFree();
+		}
+
+		AudioStream? bossTrack = _activePlayer.Stream;
+		float bossPhase = _activePlayer.Playing ? _activePlayer.GetPlaybackPosition() : 0.0f;
+		float bossGain = GetLinearGain(_activePlayer);
+		if (bossTrack != null)
+		{
+			_bossExitPlayer = new AudioStreamPlayer
+			{
+				Name = "BossExitCrossfade",
+				Stream = bossTrack,
+				Bus = _activePlayer.Bus,
+				VolumeDb = LinearToDb(bossGain),
+				ProcessMode = ProcessModeEnum.Always
+			};
+			AddChild(_bossExitPlayer);
+			_bossExitPlayer.Play(NormalizePhase(bossPhase, bossTrack));
+		}
+
+		DynamicMusicTrackPair? returnPair = _currentPair ?? ChooseNextPair();
+		if (returnPair == null)
+			return;
+		_currentPair = returnPair;
+		_currentState = MusicState.OutOfCombat;
+		_pairStartTransportSeconds = _transportSeconds;
+		StartPairPlayback(returnPair, MusicState.OutOfCombat, 0.0f, fadeIn: false);
+		// Both decks must start now to retain their normal phase lock, but only the
+		// exploration layer is faded up for this non-combat return.
+		_playerA.VolumeDb = SilenceDb;
+		_playerB.VolumeDb = SilenceDb;
+
+		float duration = Mathf.Max(0.0f, crossfadeSeconds);
+		if (duration <= 0.0f)
+		{
+			_playerA.VolumeDb = 0.0f;
+			FinishBossExitCrossfade();
+			return;
+		}
+
+		_bossExitTween = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Linear);
+		_bossExitTween.TweenProperty(_playerA, "volume_db", 0.0f, duration).SetTrans(Tween.TransitionType.Linear);
+		if (_bossExitPlayer != null)
+			_bossExitTween.TweenProperty(_bossExitPlayer, "volume_db", SilenceDb, duration).SetTrans(Tween.TransitionType.Linear);
+		_bossExitTween.Finished += FinishBossExitCrossfade;
+	}
+
+	private void FinishBossExitCrossfade()
+	{
+		if (IsInstanceValid(_bossExitPlayer))
+		{
+			_bossExitPlayer!.Stop();
+			_bossExitPlayer.QueueFree();
+		}
+		_bossExitPlayer = null;
+		_bossExitTween = null;
 	}
 
 	public void OnBossDefeated() => EndBossTheme();
@@ -309,6 +475,7 @@ public partial class DynamicMusicController : Node
 			return;
 
 		_pendingBossTrack = null;
+		_immediateBossTrack = null;
 		_pendingState = null;
 		_pendingPair = null;
 		_bossThemeActive = false;
@@ -374,6 +541,53 @@ public partial class DynamicMusicController : Node
 		_bossTempoBpm = NormalizeTempo(_pendingBossTempoBpm);
 		BeginTrackTransition(track, MusicState.Combat, 0.0f);
 		_bossThemeActive = true;
+	}
+
+	private void UpdateImmediateBossFade(float delta)
+	{
+		if (!_immediateBossFadeComplete)
+		{
+			_immediateBossFadeElapsed += delta;
+			float fadeProgress = _immediateBossFadeDuration <= 0.0f
+				? 1.0f
+				: Mathf.Clamp(_immediateBossFadeElapsed / _immediateBossFadeDuration, 0.0f, 1.0f);
+			_playerA.VolumeDb = LinearToDb(_immediateBossStartGainA * (1.0f - fadeProgress));
+			_playerB.VolumeDb = LinearToDb(_immediateBossStartGainB * (1.0f - fadeProgress));
+			if (fadeProgress < 1.0f)
+				return;
+			_immediateBossFadeComplete = true;
+			// Start counting the requested silence only after normal music has fully
+			// faded, rather than overlapping it with the exit ramp.
+			if (_immediateBossDelayRemaining > 0.0f)
+				return;
+		}
+		if (_immediateBossDelayRemaining > 0.0f)
+		{
+			_immediateBossDelayRemaining = Mathf.Max(0.0f, _immediateBossDelayRemaining - delta);
+			if (_immediateBossDelayRemaining > 0.0f)
+				return;
+		}
+		CompleteImmediateBossStart();
+	}
+
+	private void CompleteImmediateBossStart()
+	{
+		AudioStream? track = _immediateBossTrack;
+		if (track == null)
+			return;
+		_immediateBossTrack = null;
+		_playerA.Stop();
+		_playerB.Stop();
+		_playerA.Stream = track;
+		_playerA.VolumeDb = 0.0f;
+		_playerA.Play(0.0f);
+		_playerB.Stream = null;
+		_playerB.VolumeDb = SilenceDb;
+		_activePlayer = _playerA;
+		_inactivePlayer = _playerB;
+		_currentState = MusicState.Combat;
+		_bossTempoBpm = _immediateBossTempoBpm;
+		EmitSignal(SignalName.TransitionStarted, (int)MusicState.Combat);
 	}
 
 	private void BeginStateTransition(MusicState state)

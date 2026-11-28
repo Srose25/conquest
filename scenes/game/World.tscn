@@ -1,9 +1,10 @@
-[gd_scene load_steps=8 format=3 uid="uid://c6kt303fr3pb2"]
+[gd_scene load_steps=9 format=3 uid="uid://c6kt303fr3pb2"]
 
 [ext_resource type="PackedScene" uid="uid://denvr0fnhiym0" path="res://scenes/actors/PassiveEntity.tscn" id="1_passive"]
 [ext_resource type="PackedScene" uid="uid://7muvvjrjqnvp" path="res://scenes/actors/ActiveEnemy.tscn" id="2_active"]
 [ext_resource type="Script" path="res://MapGen.cs" id="3_map_gen"]
 [ext_resource type="PackedScene" path="res://scenes/actors/EnemyShip.tscn" id="4_enemy_ship"]
+[ext_resource type="PackedScene" path="res://scenes/actors/Watcher.tscn" id="7_watcher"]
 [ext_resource type="Texture2D" path="res://Sprites/Backgrounds/Stars_Far.png" id="4_stars_far"]
 [ext_resource type="Texture2D" path="res://Sprites/Backgrounds/Stars_Mid.png" id="5_stars_mid"]
 [ext_resource type="Texture2D" path="res://Sprites/Backgrounds/Stars_Near.png" id="6_stars_near"]
@@ -29,6 +30,7 @@ passive_density_multiplier = 1.25
 passive_entity_scene = ExtResource("1_passive")
 active_enemy_scene = ExtResource("2_active")
 enemy_ship_scene = ExtResource("4_enemy_ship")
+watcher_boss_scene = ExtResource("7_watcher")
 
 [node name="Background" type="Node2D" parent="." unique_id=589864143]
 show_behind_parent = true

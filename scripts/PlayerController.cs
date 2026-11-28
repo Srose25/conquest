@@ -21,6 +21,8 @@ using Godot;
 	[Export] public float ForwardSpeedMultiplier { get; set; } = 1.0f;
 	[Export] public float StrafeSpeedMultiplier { get; set; } = 0.75f;
 	[Export] public float ReverseSpeedMultiplier { get; set; } = 0.60f;
+	[Export(PropertyHint.Range, "0,1,0.01")] public float GlancingAsteroidSpeedRetention { get; set; } = 0.90f;
+	[Export(PropertyHint.Range, "0,1,0.01")] public float HeadOnAsteroidSpeedRetention { get; set; } = 0.50f;
 	[Export] public float MouseMovementInfluence { get; set; } = 0.35f;
 	[Export] public float LowMagnetSpeed { get; set; } = 120.0f;
 	[Export] public float HighMagnetSpeed { get; set; } = 300.0f;
@@ -29,6 +31,8 @@ using Godot;
 	public float Health { get; private set; }
 	public float Shield { get; private set; }
 	public int Resources { get; private set; }
+	/// <summary>The current camera-covering XP collection radius in world units.</summary>
+	public float XpMagnetRadius => IsInstanceValid(_xpMagnetShape) ? _xpMagnetShape.Radius : 0.0f;
 	public bool IsDead => Health <= 0.0f;
 
 	private Timer _fireCooldown = null!;
@@ -375,15 +379,28 @@ using Godot;
 	private void HandleAsteroidContacts(Vector2 velocityBeforeContact, Vector2 positionBeforeContact, float delta)
 	{
 		bool hitAsteroid = false;
+		float strongestApproach = 0.0f;
+		Vector2 incomingDirection = velocityBeforeContact.Normalized();
 		for (int i = 0; i < GetSlideCollisionCount(); i++)
 		{
-			Node? collider = GetSlideCollision(i).GetCollider() as Node;
+			KinematicCollision2D collision = GetSlideCollision(i);
+			Node? collider = collision.GetCollider() as Node;
 			if (collider is BreakableEntityController asteroid)
 			{
 				hitAsteroid = true;
 				float currentSpeed = velocityBeforeContact.Length();
 				if (currentSpeed > 0.01f)
+				{
+					// A contact normal faces out of the asteroid toward the ship. Its
+					// inverse is the direction of an incoming, head-on impact. A side
+					// scrape has a near-zero alignment and should preserve ship speed.
+					Vector2 intoAsteroid = -collision.GetNormal();
+					if (intoAsteroid.LengthSquared() <= Mathf.Epsilon)
+						intoAsteroid = GlobalPosition.DirectionTo(asteroid.GlobalPosition);
+					strongestApproach = Mathf.Max(strongestApproach,
+						Mathf.Max(0.0f, incomingDirection.Dot(intoAsteroid.Normalized())));
 					asteroid.ApplyPush(GlobalPosition.DirectionTo(asteroid.GlobalPosition), currentSpeed);
+				}
 			}
 			else if (collider is EnemyShipController enemyShip)
 			{
@@ -393,8 +410,13 @@ using Godot;
 		if (!hitAsteroid)
 			return;
 
-		// Keep real collision resolution, but do not accept an impulse that launches the ship.
-		Velocity = velocityBeforeContact * 0.5f;
+		// Keep real collision resolution, but do not accept an impulse that launches
+		// the ship. Side contact retains 90% speed, smoothly increasing to the
+		// intended 50% retention for a directly head-on collision.
+		float glancingRetention = Mathf.Clamp(GlancingAsteroidSpeedRetention, 0.0f, 1.0f);
+		float headOnRetention = Mathf.Clamp(HeadOnAsteroidSpeedRetention, 0.0f, glancingRetention);
+		float speedRetention = Mathf.Lerp(glancingRetention, headOnRetention, strongestApproach);
+		Velocity = velocityBeforeContact * speedRetention;
 		float maxAllowedDisplacement = velocityBeforeContact.Length() * delta + 4.0f;
 		Vector2 displacement = GlobalPosition - positionBeforeContact;
 		if (displacement.Length() > maxAllowedDisplacement)

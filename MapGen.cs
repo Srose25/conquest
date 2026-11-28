@@ -8,6 +8,7 @@ public partial class MapGen : Node2D
 	[Export] public PackedScene? PassiveEntityScene { get; set; }
 	[Export] public PackedScene? ActiveEnemyScene { get; set; }
 	[Export] public PackedScene? EnemyShipScene { get; set; }
+	[Export] public PackedScene? WatcherBossScene { get; set; }
 	[Export] public Vector2 ChunkSize { get; set; } = Vector2.Zero;
 	[Export] public int GenerationRadius { get; set; } = 2;
 	[Export] public int PassiveEntitiesPerChunk { get; set; } = 5;
@@ -21,6 +22,12 @@ public partial class MapGen : Node2D
 	// patrolling until an active pursuer disengages and frees a lock slot.
 	[Export(PropertyHint.Range, "1,6,1")] public int MaxEnemyShipsFollowingPlayer { get; set; } = 2;
 	[Export] public int EnemyShipUnlockLevel { get; set; } = 3;
+	[Export] public int WatcherUnlockLevel { get; set; } = 5;
+	[Export(PropertyHint.Range, "0,1,0.01")] public float WatcherSpawnChance { get; set; } = 0.04f;
+	// The arena itself is exactly one viewport-sized oval. Hostile spawns get a
+	// small additional buffer so they cannot appear on its rim or immediately
+	// drift in from a freshly generated adjacent chunk.
+	[Export] public float WatcherHostileExclusionPadding { get; set; } = 96.0f;
 	[Export] public float ReferenceChunkSize { get; set; } = 480.0f;
 	[Export] public float PassiveDensityMultiplier { get; set; } = 1.25f;
 	[Export] public float PlayerClearanceRadius { get; set; } = 180.0f;
@@ -34,6 +41,9 @@ public partial class MapGen : Node2D
 	private readonly Queue<EnemyShipSpawnRequest> _pendingEnemyShipSpawns = new();
 	private readonly Dictionary<Vector2I, int> _chunkVisitCounts = new();
 	private readonly Dictionary<Vector2I, int> _enemyShipSpawnAttempts = new();
+	private readonly HashSet<Vector2I> _watcherSpawnRolledChunks = new();
+	private readonly Dictionary<Vector2I, int> _watcherSpawnAttempts = new();
+	private readonly List<WatcherArena> _watcherArenas = new();
 	private readonly RandomNumberGenerator _random = new();
 	private Node2D _passiveEntities = null!;
 	private Node2D _activeEntities = null!;
@@ -41,6 +51,8 @@ public partial class MapGen : Node2D
 	private ProgressionManager? _progression;
 	private bool _trackersUnlocked;
 	private bool _enemyShipsUnlocked;
+	private bool _watchersUnlocked;
+	private WatcherBossController? _engagedWatcher;
 	private Vector2I _lastPlayerChunk = new(int.MinValue, int.MinValue);
 
 	private readonly struct ChunkRequest
@@ -67,6 +79,18 @@ public partial class MapGen : Node2D
 		}
 	}
 
+	private readonly struct WatcherArena
+	{
+		public readonly Vector2 Center;
+		public readonly Vector2 Radius;
+
+		public WatcherArena(Vector2 center, Vector2 radius)
+		{
+			Center = center;
+			Radius = radius;
+		}
+	}
+
 	public override void _Ready()
 	{
 		_random.Randomize();
@@ -75,6 +99,7 @@ public partial class MapGen : Node2D
 		PassiveEntityScene ??= GD.Load<PackedScene>("res://scenes/actors/PassiveEntity.tscn");
 		ActiveEnemyScene ??= GD.Load<PackedScene>("res://scenes/actors/ActiveEnemy.tscn");
 		EnemyShipScene ??= GD.Load<PackedScene>("res://scenes/actors/EnemyShip.tscn");
+		WatcherBossScene ??= GD.Load<PackedScene>("res://scenes/actors/Watcher.tscn");
 		_passiveEntities = GetNode<Node2D>("PassiveEntities");
 		_activeEntities = GetNode<Node2D>("ActiveEntities");
 		AddToGroup("map_generator");
@@ -145,6 +170,12 @@ public partial class MapGen : Node2D
 			_enemyShipsUnlocked = true;
 			availabilityChanged = true;
 			SpawnEnemyShipsForOuterRing(playerChunk);
+		}
+		if (!_watchersUnlocked && _progression.Level >= Mathf.Max(1, WatcherUnlockLevel))
+		{
+			_watchersUnlocked = true;
+			availabilityChanged = true;
+			SpawnWatchersForEligibleActiveChunks(playerChunk);
 		}
 		return availabilityChanged;
 	}
@@ -315,6 +346,245 @@ public partial class MapGen : Node2D
 		}
 	}
 
+	private void SpawnWatchersForEligibleActiveChunks(Vector2I playerChunk)
+	{
+		if (!_watchersUnlocked)
+			return;
+		foreach (Vector2I chunk in _generatedChunks)
+		{
+			if (!IsInsideProtectionBox(chunk, playerChunk))
+				SpawnWatcherForChunk(chunk);
+		}
+	}
+
+	private void SpawnWatcherForChunk(Vector2I chunk, bool forceSpawn = false)
+	{
+		if (!PrepareWatcherSpawnRoll(chunk, out RandomNumberGenerator random))
+			return;
+		if (!forceSpawn && random.Randf() > Mathf.Clamp(WatcherSpawnChance, 0.0f, 1.0f))
+			return;
+		SpawnWatcherAt(chunk, random);
+	}
+
+	private bool PrepareWatcherSpawnRoll(Vector2I chunk, out RandomNumberGenerator random)
+	{
+		random = new RandomNumberGenerator();
+		if (!_watchersUnlocked || WatcherBossScene == null || !_watcherSpawnRolledChunks.Add(chunk))
+			return false;
+
+		// One four-percent deterministic roll per eligible world chunk keeps the
+		// Watcher rare (one encounter per twenty-five chunks on average) without
+		// allowing repeated visits to reroll a cleared location.
+		int spawnAttempt = _watcherSpawnAttempts.GetValueOrDefault(chunk) + 1;
+		_watcherSpawnAttempts[chunk] = spawnAttempt;
+		random.Seed = GetChunkSeed(chunk) ^ 0xA24BAED4963EE407UL ^ (ulong)spawnAttempt * 374761393UL;
+		return true;
+	}
+
+	private void SpawnWatcherAt(Vector2I chunk, RandomNumberGenerator random)
+	{
+		if (WatcherBossScene == null)
+			return;
+		WatcherBossController? watcher = SpawnEntity(
+			WatcherBossScene,
+			_activeEntities,
+			$"Watcher_{chunk.X}_{chunk.Y}",
+			chunk,
+			random,
+			ActiveEnemySpawnClearanceRadius,
+			avoidWorldObjectOverlap: false,
+			collisionRadius: 50.0f) as WatcherBossController;
+		if (watcher == null)
+			return;
+
+		Vector2 arenaRadius = new(
+			Mathf.Max(64.0f, ChunkSize.X * 0.5f),
+			Mathf.Max(64.0f, ChunkSize.Y * 0.5f));
+		RegisterWatcherArena(watcher.GlobalPosition, arenaRadius);
+		ClearAsteroidsFromWatcherArena(watcher.GlobalPosition, arenaRadius);
+		ClearHostilesFromWatcherArena(watcher.GlobalPosition, arenaRadius);
+	}
+
+	private void RegisterWatcherArena(Vector2 center, Vector2 radius)
+	{
+		_watcherArenas.Add(new WatcherArena(center, radius));
+	}
+
+	private void ClearAsteroidsFromWatcherArena(Vector2 center, Vector2 radius)
+	{
+		foreach (Node child in _passiveEntities.GetChildren())
+		{
+			if (child is BreakableEntityController asteroid && IsInsideWatcherArena(asteroid.GlobalPosition, center, radius))
+				asteroid.QueueFree();
+		}
+	}
+
+	private void ClearHostilesFromWatcherArena(Vector2 center, Vector2 radius)
+	{
+		// The Watcher's cleared room is not just an asteroid-free visual space.
+		// Remove both kinds of existing hostile, using the same padded area future
+		// hostile generation observes. This also runs for a forced F7 Watcher.
+		foreach (Node child in _activeEntities.GetChildren())
+		{
+			if (child is ActiveEnemyController tracker && IsInsideWatcherHostileExclusion(tracker.GlobalPosition, center, radius))
+				tracker.QueueFree();
+			else if (child is EnemyShipController ship && IsInsideWatcherHostileExclusion(ship.GlobalPosition, center, radius))
+				ship.QueueFree();
+		}
+	}
+
+	private bool IsInsideAnyWatcherArena(Vector2 position)
+	{
+		foreach (WatcherArena arena in _watcherArenas)
+		{
+			if (IsInsideWatcherArena(position, arena.Center, arena.Radius))
+				return true;
+		}
+		return false;
+	}
+
+	private bool IsInsideAnyWatcherHostileExclusion(Vector2 position)
+	{
+		foreach (WatcherArena arena in _watcherArenas)
+		{
+			if (IsInsideWatcherHostileExclusion(position, arena.Center, arena.Radius))
+				return true;
+		}
+		return false;
+	}
+
+	private static bool IsInsideWatcherArena(Vector2 position, Vector2 center, Vector2 radius)
+	{
+		Vector2 safeRadius = new(Mathf.Max(1.0f, radius.X), Mathf.Max(1.0f, radius.Y));
+		Vector2 relative = position - center;
+		return relative.X * relative.X / (safeRadius.X * safeRadius.X)
+			+ relative.Y * relative.Y / (safeRadius.Y * safeRadius.Y) <= 1.0f;
+	}
+
+	private bool IsInsideWatcherHostileExclusion(Vector2 position, Vector2 center, Vector2 radius)
+	{
+		Vector2 paddedRadius = radius + Vector2.One * Mathf.Max(0.0f, WatcherHostileExclusionPadding);
+		return IsInsideWatcherArena(position, center, paddedRadius);
+	}
+
+	/// <summary>Only one Watcher may own the active boss encounter at once.</summary>
+	public bool TryBeginWatcherEncounter(WatcherBossController watcher)
+	{
+		if (!IsInstanceValid(watcher))
+			return false;
+		if (IsInstanceValid(_engagedWatcher) && _engagedWatcher != watcher)
+			return false;
+		_engagedWatcher = watcher;
+		return true;
+	}
+
+	public void NotifyWatcherDefeated(WatcherBossController watcher)
+	{
+		if (_engagedWatcher == watcher)
+			_engagedWatcher = null;
+	}
+
+#if DEBUG
+	/// <summary>
+	/// Development-only encounter helper. F7 guarantees one dormant Watcher in
+	/// the outer generated ring directly ahead of the player, using movement
+	/// direction first and ship aim when the player is stationary. It never uses
+	/// a chance roll for this forced demo encounter.
+	/// </summary>
+	public bool DebugRerollOffscreenChunksForWatcher()
+	{
+		if (!_watchersUnlocked || _player == null || WatcherBossScene == null)
+			return false;
+
+		foreach (Node child in _activeEntities.GetChildren())
+		{
+			if (child is not WatcherBossController watcher)
+				continue;
+			// Never interrupt a live boss encounter. A dormant Watcher, on the
+			// other hand, is replaced so pressing F7 always means "put the demo
+			// encounter in front of me now," not "hunt an old random spawn."
+			if (watcher.IsEngaged)
+				return true;
+			_watcherArenas.RemoveAll(arena => arena.Center.DistanceSquaredTo(watcher.GlobalPosition) < 1.0f);
+			watcher.QueueFree();
+		}
+
+		Vector2I playerChunk = GetChunk(_player.GlobalPosition);
+		Vector2 travelDirection = GetDebugWatcherTravelDirection();
+		List<Vector2I> candidates = new();
+		foreach (Vector2I chunk in _generatedChunks)
+		{
+			// Prefer the outer edge of the active 5x5. It stays off-camera but is
+			// the first eligible ring the player reaches in their chosen direction.
+			if (GetChunkDistance(chunk, playerChunk) != Mathf.Max(1, GenerationRadius)
+				|| IsInsideProtectionBox(chunk, playerChunk)
+				|| IsChunkVisible(chunk))
+				continue;
+			candidates.Add(chunk);
+		}
+		// If a viewport arrangement happens to intersect every outer-edge chunk,
+		// retain the same directional guarantee with any eligible off-screen chunk.
+		if (candidates.Count == 0)
+		{
+			foreach (Vector2I chunk in _generatedChunks)
+			{
+				if (!IsInsideProtectionBox(chunk, playerChunk) && !IsChunkVisible(chunk))
+					candidates.Add(chunk);
+			}
+		}
+		if (candidates.Count == 0)
+			return false;
+
+		candidates.Sort((first, second) =>
+		{
+			Vector2 firstOffset = GetChunkCenter(first) - _player.GlobalPosition;
+			Vector2 secondOffset = GetChunkCenter(second) - _player.GlobalPosition;
+			float firstAlignment = firstOffset.LengthSquared() <= 0.001f ? -1.0f : travelDirection.Dot(firstOffset.Normalized());
+			float secondAlignment = secondOffset.LengthSquared() <= 0.001f ? -1.0f : travelDirection.Dot(secondOffset.Normalized());
+			int alignmentOrder = secondAlignment.CompareTo(firstAlignment);
+			if (alignmentOrder != 0)
+				return alignmentOrder;
+			return firstOffset.LengthSquared().CompareTo(secondOffset.LengthSquared());
+		});
+
+		Vector2I selectedChunk = candidates[0];
+		// Remove only the chosen chunk's previous result, then consume one fresh
+		// deterministic seed for its placement. There is deliberately no 1-in-25
+		// test here: F7's promise is a Watcher in the requested direction.
+		_watcherSpawnRolledChunks.Remove(selectedChunk);
+		if (!PrepareWatcherSpawnRoll(selectedChunk, out RandomNumberGenerator selectedRandom))
+			return false;
+		SpawnWatcherAt(selectedChunk, selectedRandom);
+		return true;
+	}
+
+	private Vector2 GetDebugWatcherTravelDirection()
+	{
+		if (_player is PlayerController player)
+		{
+			if (player.Velocity.LengthSquared() > 4.0f)
+				return player.Velocity.Normalized();
+			Vector2 cursorAim = player.GlobalPosition.DirectionTo(player.GetGlobalMousePosition());
+			if (cursorAim.LengthSquared() > 0.001f)
+				return cursorAim;
+			Vector2 shipForward = -player.GlobalTransform.Y;
+			if (shipForward.LengthSquared() > 0.001f)
+				return shipForward.Normalized();
+		}
+		return Vector2.Up;
+	}
+
+	private bool IsChunkVisible(Vector2I chunk)
+	{
+		Camera2D? camera = GetViewport().GetCamera2D();
+		Vector2 viewSize = GetViewportRect().Size * (camera?.Zoom ?? Vector2.One);
+		Vector2 viewCenter = camera?.GlobalPosition ?? _player?.GlobalPosition ?? Vector2.Zero;
+		Rect2 viewRect = new(viewCenter - viewSize * 0.5f, viewSize);
+		Rect2 chunkRect = new(new Vector2(chunk.X * ChunkSize.X, chunk.Y * ChunkSize.Y), ChunkSize);
+		return viewRect.Intersects(chunkRect);
+	}
+#endif
+
 	private void SpawnTrackersForChunk(Vector2I chunk, int seedVisit, string nameSuffix)
 	{
 		if (!_trackersUnlocked || HasTrackerInChunk(chunk) || _random.Randf() < Mathf.Clamp(SafeChunkChance, 0.0f, 1.0f) || ActiveEnemyScene == null)
@@ -326,7 +596,7 @@ public partial class MapGen : Node2D
 		int trackerCount = random.RandiRange(Mathf.Max(1, ActiveEnemiesMinPerChunk), Mathf.Max(1, ActiveEnemiesMaxPerChunk));
 		for (int i = 0; i < trackerCount; i++)
 			SpawnEntity(ActiveEnemyScene, _activeEntities, $"Active_{chunk.X}_{chunk.Y}_{nameSuffix}_{i}", chunk, random, trackerClearance,
-				avoidWorldObjectOverlap: true, collisionRadius: 22.0f);
+				avoidWorldObjectOverlap: true, collisionRadius: 22.0f, avoidWatcherArena: true, avoidWatcherHostileExclusion: true);
 	}
 
 	private bool HasTrackerInChunk(Vector2I chunk)
@@ -421,9 +691,11 @@ public partial class MapGen : Node2D
 			float asteroidClearance = isInitialGeneration ? Mathf.Max(PlayerClearanceRadius, GetChunkHalfClearance()) : 0.0f;
 			int passiveCount = GetPassiveCountForChunk();
 			for (int i = 0; i < passiveCount; i++)
-				SpawnEntity(PassiveEntityScene, _passiveEntities, $"Passive_{chunk.X}_{chunk.Y}_{i}", chunk, random, asteroidClearance);
+				SpawnEntity(PassiveEntityScene, _passiveEntities, $"Passive_{chunk.X}_{chunk.Y}_{i}", chunk, random, asteroidClearance,
+					avoidWatcherArena: true);
 			if (!IsInsideProtectionBox(chunk, GetChunk(_player?.GlobalPosition ?? Vector2.Zero)))
 			{
+				SpawnWatcherForChunk(chunk);
 				// New edge chunks enter the active 5x5 window outside the protected
 				// 3x3 area. They need their tracker roll now, rather than only after
 				// they have travelled behind the player.
@@ -459,7 +731,7 @@ public partial class MapGen : Node2D
 		for (int i = 0; i < count; i++)
 		{
 			if (SpawnEntity(EnemyShipScene, _activeEntities, $"EnemyShip_{chunk.X}_{chunk.Y}_{i}", chunk, random, clearance,
-				avoidWorldObjectOverlap: true, collisionRadius: 18.0f) is EnemyShipController ship)
+				avoidWorldObjectOverlap: true, collisionRadius: 18.0f, avoidWatcherHostileExclusion: true) is EnemyShipController ship)
 			{
 				ConfigureSpawnedEnemyShipPhysics(ship);
 				spawnedShips.Add(ship);
@@ -538,7 +810,9 @@ public partial class MapGen : Node2D
 		RandomNumberGenerator random,
 		float playerClearance,
 		bool avoidWorldObjectOverlap = false,
-		float collisionRadius = 22.0f)
+		float collisionRadius = 22.0f,
+		bool avoidWatcherArena = false,
+		bool avoidWatcherHostileExclusion = false)
 	{
 		Vector2? spawnPosition = null;
 		// Chunks are sparse, so a small bounded probe count finds an open point
@@ -551,6 +825,10 @@ public partial class MapGen : Node2D
 				chunk.Y * ChunkSize.Y + _randomChunkCoordinate(random, ChunkSize.Y));
 			if (_player != null && position.DistanceTo(_player.GlobalPosition) < playerClearance)
 				continue;
+			if (avoidWatcherArena && IsInsideAnyWatcherArena(position))
+				continue;
+			if (avoidWatcherHostileExclusion && IsInsideAnyWatcherHostileExclusion(position))
+				continue;
 			if (IsSpawnPositionFree(container, position, collisionRadius, avoidWorldObjectOverlap))
 			{
 				spawnPosition = position;
@@ -558,7 +836,7 @@ public partial class MapGen : Node2D
 			}
 		}
 		if (spawnPosition == null)
-			spawnPosition = FindChunkEdgeSpawnPosition(container, chunk, playerClearance, collisionRadius, avoidWorldObjectOverlap);
+			spawnPosition = FindChunkEdgeSpawnPosition(container, chunk, playerClearance, collisionRadius, avoidWorldObjectOverlap, avoidWatcherArena, avoidWatcherHostileExclusion);
 		if (spawnPosition == null)
 			return null;
 
@@ -566,7 +844,7 @@ public partial class MapGen : Node2D
 		entity.Name = entityName;
 		// Set transform before entering the tree so the first rendered frame is at its final position.
 		entity.Position = container.ToLocal(spawnPosition.Value);
-		if (entity is not EnemyShipController)
+		if (entity is not EnemyShipController && entity is not WatcherBossController)
 		{
 			entity.Rotation = random.RandiRange(0, 3) * Mathf.Pi / 2.0f;
 			if (random.Randf() < 0.5f)
@@ -581,7 +859,9 @@ public partial class MapGen : Node2D
 		Vector2I chunk,
 		float playerClearance,
 		float collisionRadius,
-		bool avoidWorldObjectOverlap)
+		bool avoidWorldObjectOverlap,
+		bool avoidWatcherArena,
+		bool avoidWatcherHostileExclusion)
 	{
 		Vector2 origin = new(chunk.X * ChunkSize.X, chunk.Y * ChunkSize.Y);
 		Vector2[] candidates =
@@ -593,6 +873,10 @@ public partial class MapGen : Node2D
 		};
 		foreach (Vector2 candidate in candidates)
 		{
+			if (avoidWatcherArena && IsInsideAnyWatcherArena(candidate))
+				continue;
+			if (avoidWatcherHostileExclusion && IsInsideAnyWatcherHostileExclusion(candidate))
+				continue;
 			if ((_player == null || candidate.DistanceTo(_player.GlobalPosition) >= playerClearance)
 				&& IsSpawnPositionFree(container, candidate, collisionRadius, avoidWorldObjectOverlap))
 				return candidate;
@@ -667,6 +951,10 @@ public partial class MapGen : Node2D
 		float height = Mathf.Max(64.0f, ChunkSize.Y);
 		return new Vector2I(Mathf.FloorToInt(position.X / width), Mathf.FloorToInt(position.Y / height));
 	}
+
+	private Vector2 GetChunkCenter(Vector2I chunk) => new(
+		(chunk.X + 0.5f) * ChunkSize.X,
+		(chunk.Y + 0.5f) * ChunkSize.Y);
 
 	private static ulong GetChunkSeed(Vector2I chunk)
 	{
