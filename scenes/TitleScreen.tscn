@@ -11,6 +11,8 @@
 [ext_resource type="Shader" path="res://shaders/CrtFilter.gdshader" id="10_crt_shader"]
 [ext_resource type="Script" path="res://scripts/CrtOverlayController.cs" id="11_crt_overlay"]
 [ext_resource type="Script" path="res://scripts/CompactTooltipCheckButton.cs" id="12_compact_tooltip"]
+[ext_resource type="Texture2D" path="res://Sprites/Protagonist_Ship.png" id="13_ship_preview"]
+[ext_resource type="Shader" path="res://shaders/ShipColor.gdshader" id="14_ship_color"]
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_additive"]
 blend_mode = 1
@@ -27,6 +29,9 @@ variation_opentype = {
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
 shader = ExtResource("10_crt_shader")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ship_preview"]
+shader = ExtResource("14_ship_color")
 
 [node name="TitleScreen" type="Control" unique_id=1769299044]
 layout_mode = 3
@@ -135,16 +140,16 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -240.0
-offset_top = -270.0
+offset_top = -340.0
 offset_right = 240.0
-offset_bottom = 270.0
+offset_bottom = 340.0
 grow_horizontal = 2
 grow_vertical = 2
 theme = SubResource("Theme_menu")
 
 [node name="Settings" type="VBoxContainer" parent="SettingsPanel" unique_id=92472951]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="Heading" type="Label" parent="SettingsPanel/Settings" unique_id=858195474]
@@ -156,6 +161,7 @@ horizontal_alignment = 1
 [node name="BgmLabel" type="Label" parent="SettingsPanel/Settings" unique_id=386495574]
 layout_mode = 2
 theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
+theme_override_font_sizes/font_size = 18
 text = "BGM VOLUME"
 
 [node name="BgmVolumeSlider" type="HSlider" parent="SettingsPanel/Settings" unique_id=287741757]
@@ -163,15 +169,10 @@ custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 value = 50.0
 
-[node name="BgmVolumeValue" type="Label" parent="SettingsPanel/Settings" unique_id=638730270]
-layout_mode = 2
-theme_override_fonts/font = ExtResource("8_oxanium")
-text = "50%"
-horizontal_alignment = 1
-
 [node name="SfxLabel" type="Label" parent="SettingsPanel/Settings" unique_id=216726921]
 layout_mode = 2
 theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
+theme_override_font_sizes/font_size = 18
 text = "SFX VOLUME"
 
 [node name="SfxVolumeSlider" type="HSlider" parent="SettingsPanel/Settings" unique_id=372910172]
@@ -179,16 +180,61 @@ custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 value = 50.0
 
-[node name="SfxVolumeValue" type="Label" parent="SettingsPanel/Settings" unique_id=231312978]
-layout_mode = 2
-theme_override_fonts/font = ExtResource("8_oxanium")
-text = "50%"
-horizontal_alignment = 1
-
 [node name="CrtLabel" type="Label" parent="SettingsPanel/Settings"]
 layout_mode = 2
 theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
 text = "DISPLAY"
+
+[node name="ScreenModeRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Label" type="Label" parent="SettingsPanel/Settings/ScreenModeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("8_oxanium")
+text = "SCREEN MODE"
+
+[node name="ScreenMode" type="OptionButton" parent="SettingsPanel/Settings/ScreenModeRow"]
+custom_minimum_size = Vector2(210, 38)
+layout_mode = 2
+theme_override_fonts/font = ExtResource("8_oxanium")
+
+[node name="ShipColorLabel" type="Label" parent="SettingsPanel/Settings"]
+layout_mode = 2
+theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
+theme_override_font_sizes/font_size = 18
+text = "SHIP COLOR"
+
+[node name="ShipColorRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ShipPreview" type="TextureRect" parent="SettingsPanel/Settings/ShipColorRow"]
+custom_minimum_size = Vector2(70, 70)
+layout_mode = 2
+texture = ExtResource("13_ship_preview")
+expand_mode = 1
+stretch_mode = 5
+material = SubResource("ShaderMaterial_ship_preview")
+
+[node name="Hue" type="VSlider" parent="SettingsPanel/Settings/ShipColorRow"]
+custom_minimum_size = Vector2(32, 70)
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+
+[node name="Saturation" type="VSlider" parent="SettingsPanel/Settings/ShipColorRow"]
+custom_minimum_size = Vector2(32, 70)
+layout_mode = 2
+max_value = 2.0
+step = 0.01
+value = 1.0
+
+[node name="HighlightedEnemies" type="CheckButton" parent="SettingsPanel/Settings"]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("8_oxanium")
+text = "HIGHLIGHT ENEMIES"
 
 [node name="CrtFilterRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
 layout_mode = 2

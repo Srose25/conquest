@@ -214,6 +214,9 @@ public partial class EnemyShipController : CharacterBody2D, IDamageable
 			sprite.Material = _hitFlashMaterial;
 			_hitFlashMaterial.SetShaderParameter("flash_amount", 0.0f);
 		}
+		AudioSettings? settings = GetNodeOrNull<AudioSettings>("/root/AudioSettings");
+		if (settings?.HighlightedEnemies == true)
+			sprite.Texture = GD.Load<Texture2D>("res://Sprites/Enemy Sprite 1_Outlined.png");
 		_screenNotifier.ScreenEntered += OnScreenEntered;
 		_screenNotifier.ScreenExited += OnScreenExited;
 		EnemyBoltScene ??= GD.Load<PackedScene>("res://scenes/combat/EnemyBolt.tscn");

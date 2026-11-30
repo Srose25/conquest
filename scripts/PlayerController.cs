@@ -80,6 +80,12 @@ using Godot;
 			_hitFlashMaterial = (ShaderMaterial)material.Duplicate();
 			sprite.Material = _hitFlashMaterial;
 			_hitFlashMaterial.SetShaderParameter("flash_amount", 0.0f);
+			AudioSettings? settings = GetNodeOrNull<AudioSettings>("/root/AudioSettings");
+			if (settings != null)
+			{
+				_hitFlashMaterial.SetShaderParameter("hue_shift", settings.ShipHue);
+				_hitFlashMaterial.SetShaderParameter("saturation", settings.ShipSaturation);
+			}
 		}
 		_fireCooldown.WaitTime = FireCooldownSeconds;
 		_fireCooldown.OneShot = true;
