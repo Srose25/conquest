@@ -52,24 +52,22 @@ public partial class BreakableEntityController : RigidBody2D, IDamageable
 			sprite.Material = _hitFlashMaterial;
 			_hitFlashMaterial.SetShaderParameter("flash_amount", 0.0f);
 		}
-
 		SetSimulationEnabled(true);
+		// Hit-flash animation is the only per-frame visual work this asteroid
+		// needs. Thousands of idle C# _Process callbacks add up quickly.
 		SetProcess(false);
 	}
-public override void _Process(double delta)
-{
-    if (_hitFlashSeconds <= 0.0f || _hitFlashMaterial == null)
-        return;
 
-    _hitFlashSeconds = Mathf.Max(0.0f, _hitFlashSeconds - (float)delta);
-    _hitFlashMaterial.SetShaderParameter(
-        "flash_amount",
-        _hitFlashSeconds / HitFlashDuration
-    );
+	public override void _Process(double delta)
+	{
+		if (_hitFlashSeconds <= 0.0f || _hitFlashMaterial == null)
+			return;
+		_hitFlashSeconds = Mathf.Max(0.0f, _hitFlashSeconds - (float)delta);
+		_hitFlashMaterial.SetShaderParameter("flash_amount", _hitFlashSeconds / HitFlashDuration);
+		if (_hitFlashSeconds <= 0.0f)
+			SetProcess(false);
+	}
 
-    if (_hitFlashSeconds <= 0.0f)
-        SetProcess(false);
-}
 	public void SetSimulationEnabled(bool enabled)
 	{
 		if (_simulationEnabled == enabled)
@@ -128,7 +126,7 @@ public override void _Process(double delta)
 		FlashHit();
 		EmitSignal(SignalName.Damaged, amount, _health);
 		if (_health <= 0.0f)
-			Destroy();
+			Destroy(source is not EnemyBoltController);
 	}
 
 	private void FlashHit()
@@ -141,19 +139,23 @@ public override void _Process(double delta)
 		SetProcess(true);
 	}
 
-	private void Destroy()
+	private void Destroy(bool awardXp)
 	{
 		if (_destroyed)
 			return;
 		_destroyed = true;
+		SoundEffectsController.PlayOneShot(this, SoundEffectsController.Effect.AsteroidExplode);
 		int minimum = Mathf.Max(0, ResourceYieldMin);
 		int maximum = Mathf.Max(minimum, ResourceYieldMax);
 		int yield = _random.RandiRange(minimum, maximum);
-		// Small asteroids always award 1-3 XP; repair pellets remain a separate,
-		// chance-based drop so the two progression systems do not share state.
-		int xpMinimum = Mathf.Max(1, XpDropMin);
-		int xpMaximum = Mathf.Max(xpMinimum, XpDropMax);
-		XpDropController.Spawn(this, GlobalPosition, _random.RandiRange(xpMinimum, xpMaximum));
+		// Enemy ships may clear an obstructing asteroid, but should never create
+		// progression pickups for the player by doing so.
+		if (awardXp)
+		{
+			int xpMinimum = Mathf.Max(1, XpDropMin);
+			int xpMaximum = Mathf.Max(xpMinimum, XpDropMax);
+			XpDropController.Spawn(this, GlobalPosition, _random.RandiRange(xpMinimum, xpMaximum));
+		}
 		int pixelMinimum = Mathf.Max(0, BreakPixelCountMin);
 		int pixelMaximum = Mathf.Max(pixelMinimum, BreakPixelCountMax);
 		BreakEffectController.Spawn(this, GlobalPosition, _random.RandiRange(pixelMinimum, pixelMaximum));

@@ -1,0 +1,26 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/BossThrownAsteroidController.cs" id="1_thrown"]
+[ext_resource type="Texture2D" path="res://Sprites/meteor1.png" id="2_meteor"]
+[ext_resource type="Shader" path="res://shaders/HitFlash.gdshader" id="3_flash"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_thrown"]
+radius = 22.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_thrown"]
+resource_local_to_scene = true
+shader = ExtResource("3_flash")
+
+[node name="BossThrownAsteroid" type="Area2D"]
+collision_layer = 2
+collision_mask = 9
+monitoring = true
+monitorable = true
+script = ExtResource("1_thrown")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_thrown")
+texture = ExtResource("2_meteor")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_thrown")

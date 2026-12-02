@@ -69,6 +69,8 @@ public partial class ActiveEnemyController : CharacterBody2D, IDamageable
 		AddToGroup("tracker");
 		Velocity = Vector2.Zero;
 		SetTrackerCollisionEnabled(IsActuallyOnScreen());
+		// Trackers only need _Process while their brief white hit flash is active.
+		SetProcess(false);
 	}
 
 	public override void _Process(double delta)
@@ -77,6 +79,8 @@ public partial class ActiveEnemyController : CharacterBody2D, IDamageable
 			return;
 		_hitFlashSeconds = Mathf.Max(0.0f, _hitFlashSeconds - (float)delta);
 		_hitFlashMaterial.SetShaderParameter("flash_amount", _hitFlashSeconds / HitFlashDuration);
+		if (_hitFlashSeconds <= 0.0f)
+			SetProcess(false);
 	}
 
 private void OnTrackerScreenEntered()
@@ -227,6 +231,7 @@ private void OnTrackerScreenEntered()
 		_hitFlashSeconds = HitFlashDuration;
 		_hitFlashMaterial.SetShaderParameter("flash_color", Colors.White);
 		_hitFlashMaterial.SetShaderParameter("flash_amount", 1.0f);
+		SetProcess(true);
 	}
 
 	private void OnAttackTimerTimeout()
@@ -249,6 +254,7 @@ private void OnTrackerScreenEntered()
 		if (player.IsDead)
 			return;
 		player.TakeDamage(AttackDamage, bypassShield: true);
+		SoundEffectsController.PlayOneShot(this, SoundEffectsController.Effect.ShipHit);
 		Destroy(false);
 	}
 
@@ -295,6 +301,7 @@ private void OnTrackerScreenEntered()
 		if (_destroyed)
 			return;
 		_destroyed = true;
+		SoundEffectsController.PlayOneShot(this, SoundEffectsController.Effect.AsteroidExplode, -100.0f);
 		int minimum = Mathf.Max(0, ResourceYieldMin);
 		int maximum = Mathf.Max(minimum, ResourceYieldMax);
 		int yield = _random.RandiRange(minimum, maximum);

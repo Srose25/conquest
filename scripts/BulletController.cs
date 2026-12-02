@@ -22,6 +22,7 @@ public partial class BulletController : Area2D
 		AddToGroup("player_bullet");
 		_remainingLifetime = LifetimeSeconds;
 		BodyEntered += OnBodyEntered;
+		AreaEntered += OnAreaEntered;
 		GetNode<VisibleOnScreenNotifier2D>("VisibleOnScreenNotifier2D").ScreenExited += OnScreenExited;
 		QueueRedraw();
 	}
@@ -53,6 +54,19 @@ public partial class BulletController : Area2D
 
 	private void OnBodyEntered(Node body)
 	{
+		HandleHit(body);
+	}
+
+	private void OnAreaEntered(Area2D area)
+	{
+		// Boss-thrown asteroids are intentionally non-solid hazards so they do
+		// not launch the player. Handle their Area2D collision exactly like an
+		// ordinary breakable asteroid hit by this bolt.
+		HandleHit(area);
+	}
+
+	private void HandleHit(Node body)
+	{
 		if (_hasHit || body == _source || !IsInstanceValid(body))
 			return;
 		_hasHit = true;
@@ -61,8 +75,20 @@ public partial class BulletController : Area2D
 			damageable.TakeDamage(_damage, this);
 		else if (body.GetParent() is IDamageable parentDamageable)
 			parentDamageable.TakeDamage(_damage, this);
+		PlayImpactSound(body);
 		EmitSignal(SignalName.Hit, body);
 		QueueFree();
+	}
+
+	private void PlayImpactSound(Node body)
+	{
+		Node target = body is IDamageable ? body : body.GetParent() ?? body;
+		if (target is BreakableEntityController || target is BossThrownAsteroidController)
+			SoundEffectsController.PlayOneShot(this, SoundEffectsController.Effect.AsteroidHit);
+		else if (target is ActiveEnemyController)
+			SoundEffectsController.PlayOneShot(this, SoundEffectsController.Effect.AsteroidHit, -100.0f);
+		else if (target is EnemyShipController || target is WatcherBossController)
+			SoundEffectsController.PlayOneShot(this, SoundEffectsController.Effect.ShipHit, -50.0f);
 	}
 
 	private void OnScreenExited()

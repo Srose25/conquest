@@ -14,11 +14,26 @@ public partial class TitleScreen : Control
 	private Control _settingsPanel = null!;
 	private HSlider _bgmVolumeSlider = null!;
 	private HSlider _sfxVolumeSlider = null!;
-	private Label _bgmVolumeValue = null!;
-	private Label _sfxVolumeValue = null!;
+	private OptionButton _screenMode = null!;
+	private VSlider _shipHue = null!;
+	private VSlider _shipSaturation = null!;
+	private TextureRect _shipPreview = null!;
+	private CheckButton _highlightedEnemies = null!;
+	private Button _crtFilterOnButton = null!;
+	private Button _crtFilterOffButton = null!;
+	private CheckButton _developerModeToggle = null!;
 	private MainMenuMusicController _mainMenuMusic = null!;
 	private AudioSettings _audioSettings = null!;
+	private Parallax2D _farStars = null!;
+	private Parallax2D _midStars = null!;
+	private Parallax2D _nearStars = null!;
 	private bool _transitionStarted;
+	private bool _quitArmed;
+
+	// The former shader scrolled each layer at viewport-height * 0.1 * its
+	// parallax rate. Keep that motion while the visuals themselves now use the
+	// exact same Parallax2D tiles as World.tscn.
+	private const float StarScrollMultiplier = 0.10f;
 
 	public override void _Ready()
 	{
@@ -29,10 +44,19 @@ public partial class TitleScreen : Control
 		_settingsPanel = GetNode<Control>("SettingsPanel");
 		_bgmVolumeSlider = GetNode<HSlider>("SettingsPanel/Settings/BgmVolumeSlider");
 		_sfxVolumeSlider = GetNode<HSlider>("SettingsPanel/Settings/SfxVolumeSlider");
-		_bgmVolumeValue = GetNode<Label>("SettingsPanel/Settings/BgmVolumeValue");
-		_sfxVolumeValue = GetNode<Label>("SettingsPanel/Settings/SfxVolumeValue");
+		_screenMode = GetNode<OptionButton>("SettingsPanel/Settings/ScreenModeRow/ScreenMode");
+		_shipHue = GetNode<VSlider>("SettingsPanel/Settings/ShipColorRow/Hue");
+		_shipSaturation = GetNode<VSlider>("SettingsPanel/Settings/ShipColorRow/Saturation");
+		_shipPreview = GetNode<TextureRect>("SettingsPanel/Settings/ShipColorRow/ShipPreview");
+		_highlightedEnemies = GetNode<CheckButton>("SettingsPanel/Settings/HighlightedEnemies");
+		_crtFilterOnButton = GetNode<Button>("SettingsPanel/Settings/CrtFilterRow/CrtFilterOnButton");
+		_crtFilterOffButton = GetNode<Button>("SettingsPanel/Settings/CrtFilterRow/CrtFilterOffButton");
+		_developerModeToggle = GetNode<CheckButton>("SettingsPanel/Settings/DevModeRow/DevModeToggle");
 		_mainMenuMusic = GetNode<MainMenuMusicController>("MainMenuMusic");
 		_audioSettings = GetNode<AudioSettings>("/root/AudioSettings");
+		_farStars = GetNode<Parallax2D>("FarStars");
+		_midStars = GetNode<Parallax2D>("MidStars");
+		_nearStars = GetNode<Parallax2D>("NearStars");
 
 		_playButton.Pressed += OnPlayPressed;
 		_settingsButton.Pressed += OpenSettings;
@@ -40,10 +64,36 @@ public partial class TitleScreen : Control
 		GetNode<Button>("SettingsPanel/Settings/BackButton").Pressed += CloseSettings;
 		_bgmVolumeSlider.Value = _audioSettings.BgmVolume * 100.0f;
 		_sfxVolumeSlider.Value = _audioSettings.SfxVolume * 100.0f;
+		_screenMode.AddItem("WINDOWED MODE");
+		_screenMode.AddItem("FULLSCREEN MODE");
+		_screenMode.AddItem("BORDERLESS WINDOWED MODE");
+		_screenMode.Selected = _audioSettings.ScreenMode;
+		_shipHue.Value = _audioSettings.ShipHue;
+		_shipSaturation.Value = _audioSettings.ShipSaturation;
+		_highlightedEnemies.ButtonPressed = _audioSettings.HighlightedEnemies;
+		UpdateShipPreview();
+		UpdateCrtFilterButtons(_audioSettings.CrtEnabled);
 		_bgmVolumeSlider.ValueChanged += OnBgmVolumeChanged;
 		_sfxVolumeSlider.ValueChanged += OnSfxVolumeChanged;
-		UpdateVolumeLabels();
+		_screenMode.ItemSelected += OnScreenModeSelected;
+		_shipHue.ValueChanged += OnShipColorChanged;
+		_shipSaturation.ValueChanged += OnShipColorChanged;
+		_highlightedEnemies.Toggled += _audioSettings.SetHighlightedEnemies;
+		_crtFilterOnButton.Pressed += () => SetCrtFilterEnabled(true);
+		_crtFilterOffButton.Pressed += () => SetCrtFilterEnabled(false);
+		DeveloperModeController developerTools = GetNode<DeveloperModeController>("/root/DeveloperTools");
+		_developerModeToggle.Visible = DeveloperModeController.IsAvailable;
+		_developerModeToggle.ButtonPressed = developerTools.Enabled;
+		_developerModeToggle.Toggled += developerTools.SetEnabled;
 		StartMainMenuMusic();
+	}
+
+	public override void _Process(double delta)
+	{
+		float pixelsPerSecond = GetViewportRect().Size.Y * StarScrollMultiplier;
+		_farStars.ScrollOffset += Vector2.Down * pixelsPerSecond * 0.16f * (float)delta;
+		_midStars.ScrollOffset += Vector2.Down * pixelsPerSecond * 0.38f * (float)delta;
+		_nearStars.ScrollOffset += Vector2.Down * pixelsPerSecond * 0.62f * (float)delta;
 	}
 
 	private void StartMainMenuMusic()
@@ -103,19 +153,50 @@ public partial class TitleScreen : Control
 	private void OnBgmVolumeChanged(double value)
 	{
 		_audioSettings.SetBgmVolume((float)value / 100.0f);
-		UpdateVolumeLabels();
 	}
 
 	private void OnSfxVolumeChanged(double value)
 	{
 		_audioSettings.SetSfxVolume((float)value / 100.0f);
-		UpdateVolumeLabels();
 	}
 
-	private void UpdateVolumeLabels()
+	private void SetCrtFilterEnabled(bool enabled)
 	{
-		_bgmVolumeValue.Text = $"{Mathf.RoundToInt((float)_bgmVolumeSlider.Value)}%";
-		_sfxVolumeValue.Text = $"{Mathf.RoundToInt((float)_sfxVolumeSlider.Value)}%";
+		_audioSettings.SetCrtEnabled(enabled);
+		UpdateCrtFilterButtons(enabled);
+	}
+
+	private void UpdateCrtFilterButtons(bool enabled)
+	{
+		_crtFilterOnButton.ButtonPressed = enabled;
+		_crtFilterOffButton.ButtonPressed = !enabled;
+		SetCrtButtonOpacity(_crtFilterOnButton, enabled);
+		SetCrtButtonOpacity(_crtFilterOffButton, !enabled);
+	}
+
+	private static void SetCrtButtonOpacity(Button button, bool selected)
+	{
+		Color color = new(1.0f, 1.0f, 1.0f, selected ? 1.0f : 0.5f);
+		button.AddThemeColorOverride("font_color", color);
+		button.AddThemeColorOverride("font_hover_color", color);
+		button.AddThemeColorOverride("font_pressed_color", color);
+	}
+
+	private void OnScreenModeSelected(long index) => _audioSettings.SetScreenMode((int)index);
+
+	private void OnShipColorChanged(double value)
+	{
+		_audioSettings.SetShipColor((float)_shipHue.Value, (float)_shipSaturation.Value);
+		UpdateShipPreview();
+	}
+
+	private void UpdateShipPreview()
+	{
+		if (_shipPreview.Material is ShaderMaterial material)
+		{
+			material.SetShaderParameter("hue_shift", _audioSettings.ShipHue);
+			material.SetShaderParameter("saturation", _audioSettings.ShipSaturation);
+		}
 	}
 
 	private void OnPlayPressed()
@@ -141,17 +222,15 @@ public partial class TitleScreen : Control
 
 	private void OnQuitPressed()
 	{
-		var confirmation = new ConfirmationDialog
+		if (_quitArmed)
 		{
-			Title = "Quit Conquest?",
-			DialogText = "Are you sure?",
-			OkButtonText = "Quit",
-			CancelButtonText = "Cancel"
-		};
+			GetTree().Quit();
+			return;
+		}
 
-		AddChild(confirmation);
-		confirmation.Confirmed += () => GetTree().Quit();
-		confirmation.PopupCentered();
+		_quitArmed = true;
+		_quitButton.Text = "ARE YOU SURE?";
+		_quitButton.GrabFocus();
 	}
 
 	private void StartSceneTransition()

@@ -4,11 +4,11 @@
 [ext_resource type="Texture2D" uid="uid://bvyk61vqdio47" path="res://Sprites/Protagonist_Ship.png" id="2_ship"]
 [ext_resource type="Script" uid="uid://b204ywg7dkxxe" path="res://scripts/CameraFollowController.cs" id="4_camera"]
 [ext_resource type="Texture2D" uid="uid://bgokp2p2dk1od" path="res://Sprites/crosshair1.png" id="5_crosshair"]
-[ext_resource type="Shader" uid="uid://dom8tpi22wl4q" path="res://shaders/HitFlash.gdshader" id="6_hit_flash"]
+[ext_resource type="Shader" path="res://shaders/ShipColor.gdshader" id="6_ship_color"]
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_player_hit_flash"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_player_ship_color"]
 resource_local_to_scene = true
-shader = ExtResource("6_hit_flash")
+shader = ExtResource("6_ship_color")
 shader_parameter/flash_color = Color(1, 1, 1, 1)
 shader_parameter/flash_amount = 0.0
 
@@ -29,7 +29,7 @@ collision_mask = 6
 script = ExtResource("1_player")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1759036337]
-material = SubResource("ShaderMaterial_player_hit_flash")
+material = SubResource("ShaderMaterial_player_ship_color")
 scale = Vector2(1.5, 1.5)
 texture = ExtResource("2_ship")
 
