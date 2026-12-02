@@ -61,8 +61,10 @@ public partial class BulletController : Area2D
 	{
 		// Boss-thrown asteroids are intentionally non-solid hazards so they do
 		// not launch the player. Handle their Area2D collision exactly like an
-		// ordinary breakable asteroid hit by this bolt.
-		HandleHit(area);
+		// ordinary breakable asteroid hit by this bolt. Pickups and unrelated
+		// trigger areas must never consume a player bolt.
+		if (area is BossThrownAsteroidController)
+			HandleHit(area);
 	}
 
 	private void HandleHit(Node body)
