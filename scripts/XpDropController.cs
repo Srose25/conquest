@@ -17,9 +17,10 @@ public partial class XpDropController : Area2D, IMagnetizableDrop
 
 	public override void _Ready()
 	{
-		// Layer 3 keeps the normal nearby magnet rings working; layer 5 is the
-		// player's dedicated camera-wide XP magnet field.
-		CollisionLayer = (1 << 2) | (1 << 4);
+		// Layer 6 keeps the normal nearby magnet rings working; layer 7 is the
+		// player's dedicated camera-wide XP magnet field. Neither belongs to any
+		// projectile collision mask.
+		CollisionLayer = (1u << 5) | (1u << 6);
 		CollisionMask = 1;
 		BodyEntered += OnBodyEntered;
 		GetNode<Sprite2D>("Sprite2D").Texture = GetTextureForAmount(Amount);

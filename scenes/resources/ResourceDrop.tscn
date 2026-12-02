@@ -7,7 +7,8 @@
 radius = 9.0
 
 [node name="ResourceDrop" type="Area2D"]
-collision_layer = 4
+# Dedicated collectible layer. This stays outside all projectile masks.
+collision_layer = 32
 collision_mask = 1
 script = ExtResource("1_drop")
 

@@ -14,7 +14,8 @@ public partial class ResourceDropController : Area2D, IMagnetizableDrop
 
 	public override void _Ready()
 	{
-		CollisionLayer = 4;
+		// Dedicated collectible layer, deliberately excluded from projectile masks.
+		CollisionLayer = 1u << 5;
 		CollisionMask = 1;
 		BodyEntered += OnBodyEntered;
 	}

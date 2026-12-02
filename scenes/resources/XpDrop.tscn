@@ -6,7 +6,9 @@
 radius = 9.0
 
 [node name="XpDrop" type="Area2D"]
-collision_layer = 20
+# Layer 6 is shared with repair pellets for the close magnet rings; layer 7
+# is XP-only for the camera-wide XP magnet. Neither is a projectile target.
+collision_layer = 96
 collision_mask = 1
 script = ExtResource("1_xp")
 
