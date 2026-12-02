@@ -52,17 +52,24 @@ public partial class BreakableEntityController : RigidBody2D, IDamageable
 			sprite.Material = _hitFlashMaterial;
 			_hitFlashMaterial.SetShaderParameter("flash_amount", 0.0f);
 		}
+
 		SetSimulationEnabled(true);
+		SetProcess(false);
 	}
+public override void _Process(double delta)
+{
+    if (_hitFlashSeconds <= 0.0f || _hitFlashMaterial == null)
+        return;
 
-	public override void _Process(double delta)
-	{
-		if (_hitFlashSeconds <= 0.0f || _hitFlashMaterial == null)
-			return;
-		_hitFlashSeconds = Mathf.Max(0.0f, _hitFlashSeconds - (float)delta);
-		_hitFlashMaterial.SetShaderParameter("flash_amount", _hitFlashSeconds / HitFlashDuration);
-	}
+    _hitFlashSeconds = Mathf.Max(0.0f, _hitFlashSeconds - (float)delta);
+    _hitFlashMaterial.SetShaderParameter(
+        "flash_amount",
+        _hitFlashSeconds / HitFlashDuration
+    );
 
+    if (_hitFlashSeconds <= 0.0f)
+        SetProcess(false);
+}
 	public void SetSimulationEnabled(bool enabled)
 	{
 		if (_simulationEnabled == enabled)
@@ -131,6 +138,7 @@ public partial class BreakableEntityController : RigidBody2D, IDamageable
 		_hitFlashSeconds = HitFlashDuration;
 		_hitFlashMaterial.SetShaderParameter("flash_color", Colors.White);
 		_hitFlashMaterial.SetShaderParameter("flash_amount", 1.0f);
+		SetProcess(true);
 	}
 
 	private void Destroy()

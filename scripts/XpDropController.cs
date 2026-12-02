@@ -67,7 +67,7 @@ public partial class XpDropController : Area2D, IMagnetizableDrop
 				drop.Position = parent2D.ToLocal(dropPosition);
 			else
 				drop.GlobalPosition = dropPosition;
-			parent.AddChild(drop);
+			parent.CallDeferred(Node.MethodName.AddChild, drop);
 		}
 	}
 

@@ -79,14 +79,22 @@ public partial class ActiveEnemyController : CharacterBody2D, IDamageable
 		_hitFlashMaterial.SetShaderParameter("flash_amount", _hitFlashSeconds / HitFlashDuration);
 	}
 
-	private void OnTrackerScreenEntered()
-	{
-		if (!_withinPhysicsWindow || !IsActuallyOnScreen())
-			return;
-		_hasBeenRevealed = true;
-		SetTrackerCollisionEnabled(true);
-		SetPhysicsProcess(true);
-	}
+private void OnTrackerScreenEntered()
+{
+    Label? warning = GetTree().Root.FindChild("EnemyWarning", true, false) as Label;
+    if (warning != null)
+    {
+        warning.Show();
+        GetTree().CreateTimer(2.0).Timeout += () => warning.Hide();
+    }
+
+    if (!_withinPhysicsWindow || !IsActuallyOnScreen())
+        return;
+
+    _hasBeenRevealed = true;
+    SetTrackerCollisionEnabled(true);
+    SetPhysicsProcess(true);
+}
 
 	private void OnTrackerScreenExited()
 	{

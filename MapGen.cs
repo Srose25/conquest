@@ -36,8 +36,10 @@ public partial class MapGen : Node2D
 	private ProgressionManager? _progression;
 	private bool _trackersUnlocked;
 	private bool _enemyShipsUnlocked;
+	private Label? _enemyWarningLabel;
+    private int _enemyWarningSequence;
 	private Vector2I _lastPlayerChunk = new(int.MinValue, int.MinValue);
-
+    private bool _hasShownFirstEnemyWarning;
 	private readonly struct ChunkRequest
 	{
 		public readonly Vector2I Coordinate;
@@ -51,7 +53,10 @@ public partial class MapGen : Node2D
 	}
 
 	public override void _Ready()
+	
 	{
+		AddToGroup("map_generator");
+
 		_random.Randomize();
 		// A chunk is one complete viewport resolution, not an arbitrary fixed square.
 		ChunkSize = GetViewportRect().Size;
@@ -406,8 +411,36 @@ public partial class MapGen : Node2D
 		{
 			spawnedShips[0].LinkWith(spawnedShips[1]);
 			spawnedShips[1].LinkWith(spawnedShips[0]);
+
 		}
+		
 	}
+
+	
+	public async void ShowEnemyWarning()
+{
+	if (_hasShownFirstEnemyWarning)
+    return;
+
+_hasShownFirstEnemyWarning = true;
+
+    _enemyWarningLabel ??= GetNode<Label>("EnemyWarning/Label");
+    int sequence = ++_enemyWarningSequence;
+
+    _enemyWarningLabel.Show();
+   
+
+    await ToSignal(
+        GetTree().CreateTimer(3.0, true),
+        SceneTreeTimer.SignalName.Timeout
+    );
+
+    if (sequence != _enemyWarningSequence)
+        return;
+
+    _enemyWarningLabel.Hide();}
+   
+
 
 	private bool HasEnemyShipInChunk(Vector2I chunk)
 	{

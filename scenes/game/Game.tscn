@@ -254,4 +254,10 @@ theme_override_fonts/font = ExtResource("7_oxanium")
 theme_override_font_sizes/font_size = 30
 text = "Quit"
 
+[node name="EnemyWarning" type="Label" parent="UI" unique_id=1568287373]
+visible = false
+offset_right = 40.0
+offset_bottom = 23.0
+text = "ENEMY DETECTED"
+
 [node name="Player" parent="." unique_id=1499827582 instance=ExtResource("1_80nbo")]

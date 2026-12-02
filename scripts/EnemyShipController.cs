@@ -1080,6 +1080,9 @@ public partial class EnemyShipController : CharacterBody2D, IDamageable
 		// reactions cannot accidentally reintroduce off-screen first engagement.
 		if (_hasTargetLock || !CanAcquireInitialTarget())
 			return;
+		
+		if (GetTree().GetFirstNodeInGroup("map_generator") is MapGen mapGen)
+    mapGen.ShowEnemyWarning();
 
 		_hasTargetLock = true;
 		_engagementPriority = ++_nextEngagementPriority;
