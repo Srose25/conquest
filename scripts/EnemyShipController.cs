@@ -2144,8 +2144,6 @@ public partial class EnemyShipController : CharacterBody2D, IDamageable
 			return;
 		if (!bypassInitialDelay && _initialLockSightSeconds < _requiredInitialLockSightSeconds)
 			return;
-		if (GetTree().GetFirstNodeInGroup("map_generator") is MapGen mapGen)
-			mapGen.ShowEnemyWarning();
 
 		_hasTargetLock = true;
 		_initialLockSightSeconds = 0.0f;

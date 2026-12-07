@@ -56,6 +56,7 @@ public partial class MapGen : Node2D
 	private bool _watchersUnlocked;
 	private WatcherBossController? _engagedWatcher;
 	private Vector2I _lastPlayerChunk = new(int.MinValue, int.MinValue);
+	private Vector2I _lastGridCell = new(int.MinValue, int.MinValue);
 
 	private readonly struct ChunkRequest
 	{
@@ -145,7 +146,18 @@ public partial class MapGen : Node2D
 			RemoveTrackersOutsideActiveRadius(playerChunk);
 			RemovePassiveAsteroidsOutsideActiveRadius(playerChunk);
 		}
-		QueueRedraw();
+		// The grid is aligned to 64-unit cells. Camera movement inside the same
+		// cell does not change any visible line positions, so rebuilding ~112 lines
+		// every rendered frame is unnecessary. Queue a redraw only when the grid
+		// needs a new cell range.
+		Camera2D? camera = GetViewport().GetCamera2D();
+		Vector2 gridCenter = camera?.GlobalPosition ?? _player.GlobalPosition;
+		Vector2I gridCell = new(Mathf.FloorToInt(gridCenter.X / 64.0f), Mathf.FloorToInt(gridCenter.Y / 64.0f));
+		if (gridCell != _lastGridCell)
+		{
+			_lastGridCell = gridCell;
+			QueueRedraw();
+		}
 	}
 
 	private bool UpdateHostileAvailability(Vector2I playerChunk)
@@ -757,18 +769,18 @@ public partial class MapGen : Node2D
 		ship.SetWithinPhysicsWindow(distance <= physicsRadius || (ship.HasTargetLock && distance < trackingRadius));
 	}
 
-	public async void ShowEnemyWarning()
-	{
-		if (_hasShownFirstEnemyWarning)
-			return;
+	//public async void ShowEnemyWarning()
+	//{
+	//	if (_hasShownFirstEnemyWarning)
+	//		return;
 
-		_hasShownFirstEnemyWarning = true;
-		_enemyWarningLabel ??= GetNode<Label>("EnemyWarning/Label");
-		_enemyWarningLabel.Show();
+	//	_hasShownFirstEnemyWarning = true;
+	//	_enemyWarningLabel ??= GetNode<Label>("EnemyWarning/Label");
+	//	_enemyWarningLabel.Show();
 
-		await ToSignal(GetTree().CreateTimer(3.0, true), SceneTreeTimer.SignalName.Timeout);
-		_enemyWarningLabel.Hide();
-	}
+	//	await ToSignal(GetTree().CreateTimer(3.0, true), SceneTreeTimer.SignalName.Timeout);
+	//	_enemyWarningLabel.Hide();
+	//}
 	private bool HasEnemyShipInChunk(Vector2I chunk)
 	{
 		foreach (Node child in _activeEntities.GetChildren())

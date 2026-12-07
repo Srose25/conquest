@@ -41,6 +41,9 @@ using Godot;
 	private Area2D _highMagnetField = null!;
 	private Area2D _xpMagnetField = null!;
 	private CircleShape2D _xpMagnetShape = null!;
+	// Reused every physics tick. Magnetism only needs a per-tick de-duplication
+	// set; allocating one here was creating avoidable garbage during movement.
+	private readonly HashSet<IMagnetizableDrop> _attractedDrops = new();
 	private Sprite2D _crosshair = null!;
 	private ShaderMaterial? _hitFlashMaterial;
 	private float _hitFlashSeconds;
@@ -461,11 +464,11 @@ using Godot;
 		// Both drop types keep the established close/outer rings. The XP-only
 		// camera field runs afterward as a fallback, so an XP pellet outside those
 		// rings still cannot be abandoned at a camera edge.
-		var attractedDrops = new HashSet<IMagnetizableDrop>();
+		_attractedDrops.Clear();
 		// Process the inner field first so its stronger pull wins in the overlap.
-		AttractDropsInField(_highMagnetField, HighMagnetSpeed, delta, attractedDrops);
-		AttractDropsInField(_lowMagnetField, LowMagnetSpeed, delta, attractedDrops);
-		AttractDropsInField(_xpMagnetField, LowMagnetSpeed * 0.5f, delta, attractedDrops, xpOnly: true);
+		AttractDropsInField(_highMagnetField, HighMagnetSpeed, delta, _attractedDrops);
+		AttractDropsInField(_lowMagnetField, LowMagnetSpeed, delta, _attractedDrops);
+		AttractDropsInField(_xpMagnetField, LowMagnetSpeed * 0.5f, delta, _attractedDrops, xpOnly: true);
 	}
 
 	private void AttractDropsInField(Area2D field, float speed, float delta, HashSet<IMagnetizableDrop> attractedDrops, bool xpOnly = false)

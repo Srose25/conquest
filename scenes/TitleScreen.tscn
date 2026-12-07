@@ -8,11 +8,11 @@
 [ext_resource type="FontFile" uid="uid://dy08larodo3qa" path="res://Fonts/Rostave/RostavePersonalUse-Eaylz.otf" id="6_font"]
 [ext_resource type="FontFile" uid="uid://ridev7sg7vyk" path="res://Fonts/Oxanium/Oxanium-VariableFont_wght.ttf" id="8_oxanium"]
 [ext_resource type="Script" uid="uid://d30ct6rpcuo0o" path="res://scripts/MainMenuMusicController.cs" id="9_main_menu_music"]
-[ext_resource type="Shader" path="res://shaders/CrtFilter.gdshader" id="10_crt_shader"]
-[ext_resource type="Script" path="res://scripts/CrtOverlayController.cs" id="11_crt_overlay"]
-[ext_resource type="Script" path="res://scripts/CompactTooltipCheckButton.cs" id="12_compact_tooltip"]
-[ext_resource type="Texture2D" path="res://Sprites/Protagonist_Ship.png" id="13_ship_preview"]
-[ext_resource type="Shader" path="res://shaders/ShipColor.gdshader" id="14_ship_color"]
+[ext_resource type="Shader" uid="uid://cexb7afuj5xch" path="res://shaders/CrtFilter.gdshader" id="10_crt_shader"]
+[ext_resource type="Script" uid="uid://b7j7dbaw0si2f" path="res://scripts/CrtOverlayController.cs" id="11_crt_overlay"]
+[ext_resource type="Script" uid="uid://sju3fybeeay1" path="res://scripts/CompactTooltipCheckButton.cs" id="12_compact_tooltip"]
+[ext_resource type="Texture2D" uid="uid://bvyk61vqdio47" path="res://Sprites/Protagonist_Ship.png" id="13_ship_preview"]
+[ext_resource type="Shader" uid="uid://df56fpyt5qmw3" path="res://shaders/ShipColor.gdshader" id="14_ship_color"]
 
 [sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_additive"]
 blend_mode = 1
@@ -27,11 +27,15 @@ variation_opentype = {
 "wght": 800
 }
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
-shader = ExtResource("10_crt_shader")
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ship_preview"]
 shader = ExtResource("14_ship_color")
+shader_parameter/hue_shift = 0.0
+shader_parameter/saturation = 1.0
+shader_parameter/flash_color = Color(1, 1, 1, 1)
+shader_parameter/flash_amount = 0.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
+shader = ExtResource("10_crt_shader")
 
 [node name="TitleScreen" type="Control" unique_id=1769299044]
 layout_mode = 3
@@ -53,37 +57,37 @@ mouse_filter = 2
 color = Color(0, 0, 0, 1)
 
 [node name="FarStars" type="Parallax2D" parent="." unique_id=570062602]
+scroll_scale = Vector2(0.16, 0.16)
 repeat_size = Vector2(1024, 1024)
 repeat_times = 5
-scroll_scale = Vector2(0.16, 0.16)
 
-[node name="Texture" type="Sprite2D" parent="FarStars"]
+[node name="Texture" type="Sprite2D" parent="FarStars" unique_id=1689834423]
+texture_repeat = 2
 texture = ExtResource("3_far")
 centered = false
-texture_repeat = 2
 
 [node name="MidStars" type="Parallax2D" parent="." unique_id=298072111]
+scroll_scale = Vector2(0.38, 0.38)
 repeat_size = Vector2(512, 512)
 repeat_times = 5
-scroll_scale = Vector2(0.38, 0.38)
 
-[node name="Texture" type="Sprite2D" parent="MidStars"]
+[node name="Texture" type="Sprite2D" parent="MidStars" unique_id=1016869152]
+texture_repeat = 2
 material = SubResource("CanvasItemMaterial_additive")
 scale = Vector2(0.5, 0.5)
 texture = ExtResource("4_mid")
 centered = false
-texture_repeat = 2
 
 [node name="NearStars" type="Parallax2D" parent="." unique_id=1731652945]
+scroll_scale = Vector2(0.62, 0.62)
 repeat_size = Vector2(1024, 1024)
 repeat_times = 5
-scroll_scale = Vector2(0.62, 0.62)
 
-[node name="Texture" type="Sprite2D" parent="NearStars"]
+[node name="Texture" type="Sprite2D" parent="NearStars" unique_id=981505287]
+texture_repeat = 2
 material = SubResource("CanvasItemMaterial_additive")
 texture = ExtResource("5_near")
 centered = false
-texture_repeat = 2
 
 [node name="TitleLogo" type="TextureRect" parent="." unique_id=1923594286]
 layout_mode = 1
@@ -180,99 +184,101 @@ custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 value = 50.0
 
-[node name="CrtLabel" type="Label" parent="SettingsPanel/Settings"]
+[node name="CrtLabel" type="Label" parent="SettingsPanel/Settings" unique_id=1318628594]
 layout_mode = 2
 theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
 text = "DISPLAY"
 
-[node name="ScreenModeRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
+[node name="ScreenModeRow" type="HBoxContainer" parent="SettingsPanel/Settings" unique_id=265970229]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Label" type="Label" parent="SettingsPanel/Settings/ScreenModeRow"]
+[node name="Label" type="Label" parent="SettingsPanel/Settings/ScreenModeRow" unique_id=326725539]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_fonts/font = ExtResource("8_oxanium")
+theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
+theme_override_font_sizes/font_size = 18
 text = "SCREEN MODE"
 
-[node name="ScreenMode" type="OptionButton" parent="SettingsPanel/Settings/ScreenModeRow"]
+[node name="ScreenMode" type="OptionButton" parent="SettingsPanel/Settings/ScreenModeRow" unique_id=1791049077]
 custom_minimum_size = Vector2(210, 38)
 layout_mode = 2
-theme_override_fonts/font = ExtResource("8_oxanium")
+theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
+theme_override_font_sizes/font_size = 18
 
-[node name="ShipColorLabel" type="Label" parent="SettingsPanel/Settings"]
+[node name="ShipColorLabel" type="Label" parent="SettingsPanel/Settings" unique_id=30840568]
 layout_mode = 2
 theme_override_fonts/font = SubResource("FontVariation_oxanium_extra_bold")
 theme_override_font_sizes/font_size = 18
 text = "SHIP COLOR"
 
-[node name="ShipColorRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
+[node name="ShipColorRow" type="HBoxContainer" parent="SettingsPanel/Settings" unique_id=774213069]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="ShipPreview" type="TextureRect" parent="SettingsPanel/Settings/ShipColorRow"]
+[node name="ShipPreview" type="TextureRect" parent="SettingsPanel/Settings/ShipColorRow" unique_id=1132465656]
+material = SubResource("ShaderMaterial_ship_preview")
 custom_minimum_size = Vector2(70, 70)
 layout_mode = 2
 texture = ExtResource("13_ship_preview")
 expand_mode = 1
 stretch_mode = 5
-material = SubResource("ShaderMaterial_ship_preview")
 
-[node name="Hue" type="VSlider" parent="SettingsPanel/Settings/ShipColorRow"]
+[node name="Hue" type="VSlider" parent="SettingsPanel/Settings/ShipColorRow" unique_id=342018513]
 custom_minimum_size = Vector2(32, 70)
 layout_mode = 2
 max_value = 1.0
 step = 0.01
 
-[node name="Saturation" type="VSlider" parent="SettingsPanel/Settings/ShipColorRow"]
+[node name="Saturation" type="VSlider" parent="SettingsPanel/Settings/ShipColorRow" unique_id=1872244506]
 custom_minimum_size = Vector2(32, 70)
 layout_mode = 2
 max_value = 2.0
 step = 0.01
 value = 1.0
 
-[node name="HighlightedEnemies" type="CheckButton" parent="SettingsPanel/Settings"]
+[node name="HighlightedEnemies" type="CheckButton" parent="SettingsPanel/Settings" unique_id=1512120231]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("8_oxanium")
 text = "HIGHLIGHT ENEMIES"
 
-[node name="CrtFilterRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
+[node name="CrtFilterRow" type="HBoxContainer" parent="SettingsPanel/Settings" unique_id=7053154]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Label" type="Label" parent="SettingsPanel/Settings/CrtFilterRow"]
+[node name="Label" type="Label" parent="SettingsPanel/Settings/CrtFilterRow" unique_id=2144620279]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("8_oxanium")
 text = "CRT FILTER"
 
-[node name="CrtFilterOnButton" type="Button" parent="SettingsPanel/Settings/CrtFilterRow"]
+[node name="CrtFilterOnButton" type="Button" parent="SettingsPanel/Settings/CrtFilterRow" unique_id=126608843]
 custom_minimum_size = Vector2(72, 32)
 layout_mode = 2
 theme_override_fonts/font = ExtResource("8_oxanium")
 toggle_mode = true
 text = "ON"
 
-[node name="CrtFilterOffButton" type="Button" parent="SettingsPanel/Settings/CrtFilterRow"]
+[node name="CrtFilterOffButton" type="Button" parent="SettingsPanel/Settings/CrtFilterRow" unique_id=1759372246]
 custom_minimum_size = Vector2(72, 32)
 layout_mode = 2
 theme_override_fonts/font = ExtResource("8_oxanium")
 toggle_mode = true
 text = "OFF"
 
-[node name="DevModeRow" type="HBoxContainer" parent="SettingsPanel/Settings"]
+[node name="DevModeRow" type="HBoxContainer" parent="SettingsPanel/Settings" unique_id=1875126738]
 layout_mode = 2
 alignment = 2
 
-[node name="DevModeToggle" type="CheckButton" parent="SettingsPanel/Settings/DevModeRow"]
+[node name="DevModeToggle" type="CheckButton" parent="SettingsPanel/Settings/DevModeRow" unique_id=386655955]
 custom_minimum_size = Vector2(0, 16)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.28)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 0.5)
-theme_override_colors/font_pressed_color = Color(1, 1, 1, 0.5)
-theme_override_font_sizes/font_size = 12
-theme_override_fonts/font = ExtResource("8_oxanium")
 tooltip_text = "Dev mode: F1 low HP, F2 repair pellet, F3 pop shields, F4 self destruct, F5 level up, F6 enemy rays"
+theme_override_colors/font_color = Color(1, 1, 1, 0.28)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 0.5)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 0.5)
+theme_override_fonts/font = ExtResource("8_oxanium")
+theme_override_font_sizes/font_size = 12
 text = "DEV MODE"
 script = ExtResource("12_compact_tooltip")
 
@@ -287,16 +293,16 @@ bus = &"BGM"
 script = ExtResource("9_main_menu_music")
 FadeInSeconds = 4.0
 
-[node name="CrtOverlay" type="CanvasLayer" parent="."]
+[node name="CrtOverlay" type="CanvasLayer" parent="." unique_id=53856357]
 layer = 100
 
-[node name="Filter" type="ColorRect" parent="CrtOverlay"]
+[node name="Filter" type="ColorRect" parent="CrtOverlay" unique_id=993316564]
 visible = false
+material = SubResource("ShaderMaterial_crt")
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-material = SubResource("ShaderMaterial_crt")
 script = ExtResource("11_crt_overlay")

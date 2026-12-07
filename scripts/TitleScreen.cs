@@ -67,6 +67,7 @@ public partial class TitleScreen : Control
 		_screenMode.AddItem("WINDOWED MODE");
 		_screenMode.AddItem("FULLSCREEN MODE");
 		_screenMode.AddItem("BORDERLESS WINDOWED MODE");
+		ConfigureScreenModePopup();
 		_screenMode.Selected = _audioSettings.ScreenMode;
 		_shipHue.Value = _audioSettings.ShipHue;
 		_shipSaturation.Value = _audioSettings.ShipSaturation;
@@ -183,6 +184,15 @@ public partial class TitleScreen : Control
 	}
 
 	private void OnScreenModeSelected(long index) => _audioSettings.SetScreenMode((int)index);
+
+	private void ConfigureScreenModePopup()
+	{
+		// OptionButton creates a separate PopupMenu for its dropdown. Its item
+		// font does not inherit the OptionButton's theme overrides automatically.
+		PopupMenu popup = _screenMode.GetPopup();
+		popup.AddThemeFontOverride("font", _screenMode.GetThemeFont("font"));
+		popup.AddThemeFontSizeOverride("font_size", _screenMode.GetThemeFontSize("font_size"));
+	}
 
 	private void OnShipColorChanged(double value)
 	{
